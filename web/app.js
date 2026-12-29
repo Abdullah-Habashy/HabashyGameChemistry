@@ -134,8 +134,13 @@ function chapterOptions(selected, allLabel = "كل الأبواب") {
 }
 
 // ---------------------------------------------------------------- shell
-const STUDENT_NAV = [["home", "🏠", "الرئيسية"], ["play", "✏️", "حل"], ["mistakes", "📕", "أخطائي"], ["boards", "🏆", "الشرف"]];
-const TEACHER_NAV = [["teacher", "📊", "التقرير"], ["boards", "🏆", "الشرف"]];
+// Racing icons live in web/icons (one consistent set); ic("car") gives the <img> for one.
+const ic = (name, cls = "") => `<img class="ic ${cls}" src="/static/icons/${name}.svg" alt="" draggable="false">`;
+const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
+// A progress bar drawn as a race track: the car sits at the percentage and the finish flag is at the end.
+const track = (pct, cls = "") => `<div class="track ${cls}"><i style="width:${pct}%"></i><span class="car" style="--p:${pct}%">${ic("car")}</span></div>`;
+const STUDENT_NAV = [["home", "helmet", "الرئيسية"], ["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"]];
+const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "podium", "الشرف"]];
 
 function drawShell() {
   $("#topbar").hidden = false;
@@ -143,7 +148,7 @@ function drawShell() {
   nav.hidden = false;
   const items = state.me.role === "teacher" ? TEACHER_NAV : STUDENT_NAV;
   nav.innerHTML = items.map(([v, ico, label]) =>
-    `<button data-go="${v}" class="${state.view === v ? "on" : ""}"><span class="ico">${ico}</span>${label}</button>`).join("");
+    `<button data-go="${v}" class="${state.view === v ? "on" : ""}"><span class="ico">${ic(ico)}</span>${label}</button>`).join("");
   drawSoundButton();
   const bell = $("#bell-count");
   bell.hidden = !state.me.unread;
@@ -179,8 +184,9 @@ function showAuth(tab = "login", error = "") {
   $("#topbar").hidden = true; $("#nav").hidden = true;
   const reg = tab === "register";
   app.innerHTML = `<div class="auth">
-    <h1>⚗️ تحدي الكيمياء</h1>
-    <p class="sub">حل، اجمع نقطك، واكسب لقب الباب</p>
+    <div class="auth-hero"><div class="auth-art">${ic("flags")}${ic("car")}</div>
+      <h1>تحدي الكيمياء</h1>
+      <p class="sub">حل أسرع، اتقدّم في الترتيب، واكسب لقب الباب</p></div>
     <div class="card">
       <div class="tabs fill">
         <button class="${reg ? "" : "on"}" data-action="authTab" data-tab="login">دخول</button>
@@ -209,7 +215,7 @@ function rankLine(r, label) {
   if (!r.rank) return `<p><b>${label}:</b> لسه ما حلّتش أسئلة جديدة صح. ابدأ دلوقتي وادخل اللوحة!</p>`;
   const tail = r.above
     ? `فاضلك <b>${num(r.above.need)}</b> ${r.above.need === 1 ? "إجابة صحيحة" : "إجابات صحيحة"} وتعدّي <b>${esc(r.above.name)}</b>`
-    : "أنت المتصدر 👑 حافظ على مكانك";
+    : `أنت المتصدر ${ic("medal", "sm")} حافظ على مكانك`;
   return `<p><b>${label}:</b> ترتيبك <b>${num(r.rank)}</b> بـ ${num(r.correct)} إجابة صحيحة — ${tail}</p>`;
 }
 
@@ -218,42 +224,43 @@ async function viewHome() {
   const pct = Math.min(100, Math.round(100 * me.today_answers / me.daily_goal));
   const titles = me.chapters.filter((c) => c.holds_title);
   const goalText = me.goal_met_today
-    ? "هدف اليوم اتحقق ✅ كمّل وزوّد ترتيبك"
+    ? "عدّيت خط نهاية اليوم ✅ كمّل وزوّد ترتيبك"
     : `فاضل ${num(me.daily_goal - me.today_answers)} سؤال وتحقق هدف اليوم`;
   const streakHint = me.next_streak_badge
     ? `الوسام الجاي عند ${num(me.next_streak_badge)} يوم متتالي`
     : "جمعت كل أوسمة الأيام المتتالية!";
   app.innerHTML = `
     <div class="card hero">
-      <h2>أهلًا ${esc(me.name)} 👋</h2>
-      <div class="row" style="justify-content:space-between"><span>🔥 ${num(me.streak)} يوم متتالي</span><span>${num(me.today_answers)} / ${num(me.daily_goal)} اليوم</span></div>
-      <div class="bar" style="margin:8px 0"><i style="width:${pct}%"></i></div>
+      <div class="hero-top">${ic("helmet", "xl")}<div class="grow"><span class="hero-kicker">السائق</span><h2>${esc(me.name)}</h2></div>
+        <div class="hero-streak">${ic("speedometer")}<b>${num(me.streak)}</b><small>يوم متتالي</small></div></div>
+      <div class="row" style="justify-content:space-between"><span>سباق اليوم</span><b>${num(me.today_answers)} / ${num(me.daily_goal)}</b></div>
+      ${track(pct)}
       <p class="muted">${goalText} · ${streakHint}</p>
     </div>
-    <div class="stats">
-      <div class="stat"><b>${num(me.solved)}</b><span>سؤال محلول صح</span></div>
-      <div class="stat"><b>${me.accuracy === null ? "—" : num(me.accuracy) + "٪"}</b><span>الدقة من أول محاولة</span></div>
-      <div class="stat"><b>${num(me.combo)}</b><span>صح متتالية الآن (أفضل ${num(me.best_combo)})</span></div>
-      <div class="stat"><b>${num(me.mistakes)}</b><span>في دفتر الأخطاء</span></div>
-    </div>
-    <div class="card rank-card">${rankLine(me.rank_today, "اليوم")}${rankLine(me.rank_week, "الأسبوع")}</div>
     <div class="row wrap" style="margin-bottom:14px">
-      <button class="btn grow" data-go="play" data-chapter="0">✏️ ابدأ الحل</button>
-      <button class="btn ghost grow" data-go="mistakes">📕 ذاكر أخطائي${me.mistakes ? ` (${num(me.mistakes)})` : ""}</button>
+      <button class="btn big grow" data-go="play" data-chapter="0">${ic("start")}ابدأ الحل</button>
+      <button class="btn big ghost grow" data-go="mistakes">${ic("wrench")}ذاكر أخطائي${me.mistakes ? ` (${num(me.mistakes)})` : ""}</button>
     </div>
-    ${titles.length ? `<div class="card"><h3>👑 ألقابك</h3>${titles.map((c) => `
+    <div class="stats">
+      <div class="stat">${ic("flags")}<b>${num(me.solved)}</b><span>سؤال محلول صح</span></div>
+      <div class="stat">${ic("pin-flag")}<b>${me.accuracy === null ? "—" : num(me.accuracy) + "٪"}</b><span>الدقة من أول محاولة</span></div>
+      <div class="stat">${ic("piston")}<b>${num(me.combo)}</b><span>صح متتالية الآن (أفضل ${num(me.best_combo)})</span></div>
+      <div class="stat">${ic("cone")}<b>${num(me.mistakes)}</b><span>في دفتر الأخطاء</span></div>
+    </div>
+    <div class="card rank-card"><h3>${ic("podium")}ترتيبك في السباق</h3>${rankLine(me.rank_today, "اليوم")}${rankLine(me.rank_week, "الأسبوع")}</div>
+    ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `
       <div class="row" style="margin-top:6px"><span class="chip gold grow">${esc(c.title)}</span>
       <button class="btn small gold" data-action="shareTitle" data-title="${esc(c.title)}" data-chapter="${esc(c.name)}" data-correct="${c.correct}">شارك اللقب</button></div>`).join("")}</div>` : ""}
-    <div class="card"><h3>إتقان الأبواب</h3>${me.chapters.map((c) => {
+    <div class="card"><h3>${ic("track")}حلبات الأبواب</h3>${me.chapters.map((c) => {
       const p = c.total ? Math.round(100 * c.correct / c.total) : 0;
       return `<div class="chapter">
         <div class="row"><span class="grow">${esc(c.name)}</span><b>${num(p)}٪</b></div>
-        <div class="bar ok" style="margin:6px 0"><i style="width:${p}%"></i></div>
+        ${track(p, "slim")}
         <div class="row wrap"><span class="muted grow">${num(c.correct)} من ${num(c.total)} سؤال${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
         <button class="btn small ghost" data-go="play" data-chapter="${c.id}">حل الباب</button></div></div>`;
     }).join("")}</div>
-    <div class="card"><h3>🎖️ الأوسمة</h3>${me.badges.length
-      ? `<div class="badges">${me.badges.map((b) => `<span class="chip gold">${esc(b.label)}</span>`).join("")}</div>`
+    <div class="card"><h3>${ic("medal")}الأوسمة</h3>${me.badges.length
+      ? `<div class="badges">${me.badges.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>`
       : `<p class="muted">لسه مفيش أوسمة. حقق هدف اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>`;
 }
 
@@ -284,11 +291,11 @@ function drawTopics() {
 
 async function viewPlay() {
   app.innerHTML = `
-    <div class="card"><h2>اختر الباب</h2><select id="play-chapter">${chapterOptions(state.chapterId)}</select>
+    <div class="card"><h2>${ic("track")}اختر الحلبة</h2><label>الباب</label><select id="play-chapter">${chapterOptions(state.chapterId)}</select>
       <div id="topics-box"><p class="muted">جارٍ تحميل الموضوعات…</p></div></div>
-    <div class="card"><h3>وضع التدريب</h3><p class="muted">سؤال بسؤال، والإجابة والشرح يظهروا فورًا.</p>
+    <div class="card mode"><h3>${ic("start")}وضع التدريب</h3><p class="muted">سؤال بسؤال، والإجابة والشرح يظهروا فورًا.</p>
       <button class="btn block" data-action="startPractice">ابدأ التدريب</button></div>
-    <div class="card"><h3>وضع الامتحان</h3><p class="muted">بوقت محدد (دقيقة لكل سؤال)، والنتيجة والشرح في الآخر.</p>
+    <div class="card mode"><h3>${ic("lights")}وضع الامتحان</h3><p class="muted">بوقت محدد (دقيقة لكل سؤال)، والنتيجة والشرح في الآخر.</p>
       <label>عدد الأسئلة</label><select id="exam-size">${state.me.exam_sizes.map((n) => `<option value="${n}">${num(n)} سؤال</option>`).join("")}</select>
       <button class="btn block gold" data-action="startExam">ابدأ الامتحان</button></div>`;
   $("#play-chapter").addEventListener("change", (e) => {
@@ -322,14 +329,14 @@ async function loadQuestion() {
 function drawPractice() {
   const p = state.play, q = p.question;
   const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${p.source === "mistakes" ? "mistakes" : "play"}">→ رجوع</button>
-    <span class="grow muted">${p.source === "mistakes" ? "مراجعة الأخطاء" : "تدريب"} · اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">🔥 ${num(p.combo)} متتالية</span>` : ""}</span>
-    <span class="counter ${p.justCounted ? "bump" : ""}" title="رصيدك اليوم في لوحة الشرف">🏆 <b>${num(p.score)}</b><small>اليوم</small>${p.justCounted ? `<i class="plus-one">+1</i>` : ""}</span></div>`;
+    <span class="grow muted">${p.source === "mistakes" ? "مراجعة الأخطاء" : "تدريب"} · اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">${ic("piston", "sm")}${num(p.combo)} متتالية</span>` : ""}</span>
+    <span class="counter ${p.justCounted ? "bump" : ""}" title="رصيدك اليوم في لوحة الشرف">${ic("trophy", "sm")}<b>${num(p.score)}</b><small>اليوم</small>${p.justCounted ? `<i class="plus-one">+1</i>` : ""}</span></div>`;
   p.justCounted = false;
   if (!q) {
     const none = p.done === 0;
-    app.innerHTML = header + `<div class="card empty"><h3>${p.source === "mistakes"
-      ? (none ? "مفيش أخطاء للمراجعة هنا 🎉" : "خلصت أخطاء الجلسة دي 👏")
-      : (none ? "حلّيت كل الأسئلة الجديدة في الاختيار ده 🎉" : "خلصت الأسئلة الجديدة المتاحة 👏")}</h3>
+    app.innerHTML = header + `<div class="card empty">${ic("finish", "xxl")}<h3>${p.source === "mistakes"
+      ? (none ? "مفيش أخطاء للمراجعة هنا" : "خلصت أخطاء الجلسة دي")
+      : (none ? "حلّيت كل الأسئلة الجديدة في الاختيار ده" : "وصلت خط النهاية: خلصت الأسئلة الجديدة المتاحة")}</h3>
       <p>${p.source === "mistakes" ? "السؤال بيخرج من الدفتر لما تحله صح في يومين مختلفين." : "راجع دفتر أخطائك أو اختر موضوعات أو بابًا آخر."}</p>
       <div class="row wrap" style="justify-content:center"><button class="btn" data-go="home">الرئيسية</button>
       <button class="btn ghost" data-go="${p.source === "mistakes" ? "play" : "mistakes"}">${p.source === "mistakes" ? "أسئلة جديدة" : "دفتر الأخطاء"}</button></div></div>`;
@@ -361,7 +368,7 @@ function stopExamTimer() { clearInterval(examTick); examTick = null; }
 
 function drawExam() {
   const x = state.exam;
-  app.innerHTML = `<div class="timer" id="exam-timer"><span>الوقت المتبقي</span><b>--:--</b></div>` +
+  app.innerHTML = `<div class="timer" id="exam-timer"><span>${ic("lights", "sm")}الوقت المتبقي</span><b>--:--</b></div>` +
     x.questions.map((q, i) => `<div class="card"><span class="chip">سؤال ${num(i + 1)} من ${num(x.questions.length)}</span>
       <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}
       ${q.options.map((o) => `<button class="opt ${x.answers[q.id] === o.k ? "sel" : ""}" data-action="examPick" data-q="${q.id}" data-k="${o.k}">${optBody(o.text, o.graph)}</button>`).join("")}</div>`).join("") +
@@ -391,7 +398,7 @@ async function submitExam(auto) {
 function drawExamResult(res) {
   const pct = Math.round(100 * res.score / res.total);
   window.scrollTo(0, 0);
-  app.innerHTML = `<div class="card hero" style="text-align:center"><h2>نتيجتك ${num(res.score)} من ${num(res.total)}</h2><p>${num(pct)}٪</p></div>
+  app.innerHTML = `<div class="card hero result">${ic(pct >= 50 ? "car-medal" : "finish", "xxl")}<h2>نتيجتك ${num(res.score)} من ${num(res.total)}</h2><p class="result-pct">${num(pct)}٪</p></div>
     ${res.events.map((ev) => `<div class="event" style="margin-bottom:8px">${esc(ev.text)}</div>`).join("")}
     ${res.items.map((it, i) => `<div class="card"><span class="chip ${!it.answered ? "" : it.correct ? "ok" : "bad"}">سؤال ${num(i + 1)} · ${!it.answered ? "بدون إجابة" : it.correct ? "صح" : "غلط"}</span>
       <div class="q-text">${fmt(it.text)}</div>${qGraph(it.graph)}
@@ -405,14 +412,14 @@ function drawExamResult(res) {
 // ---------------------------------------------------------------- mistakes
 async function viewMistakes() {
   const list = await api("/api/mistakes" + (state.chapterId ? `?chapter_id=${state.chapterId}` : ""));
-  app.innerHTML = `<div class="card"><h2>📕 دفتر الأخطاء</h2>
+  app.innerHTML = `<div class="card"><h2>${ic("pitstop")}دفتر الأخطاء</h2>
     <p class="muted">السؤال بيخرج من الدفتر لما تحله صح في يومين مختلفين. الإجابة الصح في نفس يوم الغلط بتتحسب مراجعة بس.</p>
     <select id="mistakes-chapter">${chapterOptions(state.chapterId)}</select>
-    <button class="btn block" data-action="startMistakes" ${list.length ? "" : "disabled"}>ذاكر أخطائي (${num(list.length)})</button></div>
+    <button class="btn block" data-action="startMistakes" ${list.length ? "" : "disabled"}>${ic("wrench")}ذاكر أخطائي (${num(list.length)})</button></div>
     ${list.length ? `<div class="card">${list.map((m) => `<div class="chapter">
       <div>${fmt(m.text)}</div><div class="row wrap" style="margin-top:4px"><span class="chip">${esc(m.chapter)}</span>
       <span class="chip ${m.nb_correct_days ? "ok" : "bad"}">اتحل صح ${num(m.nb_correct_days)} من ${num(m.needed)} أيام</span></div></div>`).join("")}</div>`
-      : `<div class="card empty">مفيش أخطاء هنا. شغل ممتاز! 🎉</div>`}`;
+      : `<div class="card empty">${ic("flags", "xxl")}<h3>مفيش أخطاء هنا. شغل ممتاز!</h3></div>`}`;
   $("#mistakes-chapter").addEventListener("change", (e) => { state.chapterId = Number(e.target.value); viewMistakes().catch(fail); });
 }
 
@@ -422,7 +429,7 @@ const posCell = (rank) => `<span class="pos ${rank <= 3 ? "p" + rank : ""}">${nu
 function boardRows(rows, value) {
   if (!rows.length) return `<div class="empty">اللوحة لسه فاضية. كن أول اسم فيها!</div>`;
   return rows.map((r) => `<div class="board-row ${r.user_id === state.me.id ? "me" : ""}">${posCell(r.rank)}
-    <span class="grow">${esc(r.name)}${r.streak ? ` <span class="muted">🔥${num(r.streak)}</span>` : ""}</span><span class="score">${value(r)}</span></div>`).join("");
+    <span class="grow">${esc(r.name)}${r.streak ? ` <span class="muted streak-tag">${ic("speedometer", "sm")}${num(r.streak)}</span>` : ""}</span><span class="score">${value(r)}</span></div>`).join("");
 }
 const dateFmt = (key, opts) => new Date(key + (key.length === 7 ? "-01" : "") + "T12:00:00").toLocaleDateString("ar-EG", opts);
 
@@ -443,11 +450,11 @@ async function viewBoards() {
        <p class="muted">نسبة الإجابات الصحيحة من أول محاولة.</p>`;
   } else if (b === "combo") {
     const data = await api("/api/board/combo");
-    body = `<div class="card">${boardRows(data.rows, (r) => `🔥 ${num(r.best)}`)}</div>
+    body = `<div class="card">${boardRows(data.rows, (r) => `${ic("piston", "sm")}${num(r.best)}`)}</div>
       <p class="muted">أطول عدد إجابات صحيحة ورا بعض على أسئلة جديدة.</p>`;
   } else if (b === "titles") {
     const data = await api("/api/board/titles");
-    body = data.map((t) => `<div class="card"><span class="chip gold">👑 ${esc(t.title)}</span><p class="muted">${esc(t.chapter)}</p>
+    body = data.map((t) => `<div class="card"><span class="chip gold">${ic("laurel", "sm")}${esc(t.title)}</span><p class="muted">${esc(t.chapter)}</p>
       ${t.holder ? `<p><b>${esc(t.holder.name)}</b> — ${num(t.holder.correct)} إجابة صحيحة</p>` : `<p>اللقب لسه متاح! أول طالب يحل ${num(t.min)} أسئلة صح في الباب ياخده.</p>`}
       ${state.me.role !== "student" ? "" : t.holder && t.holder.is_me
         ? `<button class="btn small gold" data-action="shareTitle" data-title="${esc(t.title)}" data-chapter="${esc(t.chapter)}" data-correct="${t.holder.correct}">شارك اللقب</button>`
@@ -457,22 +464,22 @@ async function viewBoards() {
     const h = await api("/api/board/hall");
     const cur = (label, w) => `<div class="stat"><span>${label}</span><b style="font-size:16px">${w ? esc(w.name) : "—"}</b><span>${w ? num(w.correct) + " إجابة" : "لسه مفيش"}</span></div>`;
     const list = (title, rows, label) => `<div class="card"><h3>${title}</h3>${rows.length ? rows.map((r) =>
-      `<div class="board-row"><span class="pos p1">👑</span><span class="grow">${esc(r.name)}<br><span class="muted">${label(r.key)}</span></span><span class="score">${num(r.correct)}</span></div>`).join("")
+      `<div class="board-row"><span class="pos p1">${ic("trophy", "sm")}</span><span class="grow">${esc(r.name)}<br><span class="muted">${label(r.key)}</span></span><span class="score">${num(r.correct)}</span></div>`).join("")
       : `<div class="empty">لسه مفيش أبطال سابقين هنا.</div>`}</div>`;
     body = `<p class="muted">المتصدرون الآن</p><div class="stats" style="grid-template-columns:repeat(3,1fr)">${cur("اليوم", h.current.day)}${cur("الأسبوع", h.current.week)}${cur("الشهر", h.current.month)}</div>` +
       list("أبطال الأيام السابقة", h.days, (k) => dateFmt(k, { weekday: "long", day: "numeric", month: "long" })) +
       list("أبطال الأسابيع السابقة", h.weeks, (k) => "أسبوع " + dateFmt(k, { day: "numeric", month: "long" })) +
       list("أبطال الشهور السابقة", h.months, (k) => dateFmt(k, { month: "long", year: "numeric" }));
   }
-  app.innerHTML = `<div class="tabs">${BOARDS.map(([k, label]) => `<button class="${k === b ? "on" : ""}" data-action="boardTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
+  app.innerHTML = pageHead("podium", "لوحة الشرف", "مين في المقدمة؟") + `<div class="tabs">${BOARDS.map(([k, label]) => `<button class="${k === b ? "on" : ""}" data-action="boardTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
 }
 
 // ---------------------------------------------------------------- notifications
 async function viewNotifications() {
   const list = await api("/api/notifications");
   state.me.unread = 0; drawShell();
-  const ICON = { title_lost: "⚔️", title_won: "👑", badge: "🎖️" };
-  app.innerHTML = `<div class="card"><h2>🔔 الإشعارات</h2>${list.length ? list.map((n) => `<div class="chapter"><div>${ICON[n.kind] || "•"} ${esc(n.text)}</div>
+  const ICON = { title_lost: "flags", title_won: "laurel", badge: "medal" };
+  app.innerHTML = `<div class="card"><h2>${ic("grandstand")}الإشعارات</h2>${list.length ? list.map((n) => `<div class="chapter"><div>${ic(ICON[n.kind] || "pin-flag", "sm")}${esc(n.text)}</div>
     <span class="muted">${new Date(n.ts * 1000).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })}</span></div>`).join("")
     : `<div class="empty">مفيش إشعارات لسه.</div>`}</div>`;
 }
@@ -517,7 +524,7 @@ async function viewTeacher() {
         `<tr><td>${esc(r.name)}</td><td dir="ltr">${esc(r.phone)}</td><td>🔥 ${num(r.streak)}</td><td>${num(r.best_streak)}</td></tr>`).join("")}</table>`
         : `<div class="empty">لسه مفيش طالب وصل 3 أيام متتالية.</div>`) + `</div>`;
   }
-  app.innerHTML = `<div class="tabs">${TEACHER_TABS.map(([k, label]) => `<button class="${k === t ? "on" : ""}" data-action="teacherTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
+  app.innerHTML = pageHead("mechanic", "غرفة المدرس", "متابعة الطلاب وبنك الأسئلة") + `<div class="tabs">${TEACHER_TABS.map(([k, label]) => `<button class="${k === t ? "on" : ""}" data-action="teacherTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
   const sel = $("#hard-chapter");
   if (sel) sel.addEventListener("change", (e) => { state.chapterId = Number(e.target.value); viewTeacher().catch(fail); });
 }
@@ -529,25 +536,32 @@ async function shareTitle(el) {
     <div class="row wrap"><button class="btn grow" data-action="shareSend">مشاركة</button>
     <a class="btn ghost grow" id="share-download" download="chemistry-title.png" style="text-align:center;text-decoration:none">تحميل الصورة</a>
     <button class="btn ghost" data-action="closeModal">إغلاق</button></div>`);
-  try { await document.fonts.load('800 80px "Alexandria"'); await document.fonts.load('400 40px "Alexandria"'); } catch (e) { /* fallback font */ }
+  try { await document.fonts.load('800 80px "Changa"'); await document.fonts.load('400 40px "Changa"'); } catch (e) { /* fallback font */ }
+  const picture = (name) => new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = `/static/icons/${name}.svg`; });
+  const [laurel, flags] = await Promise.all([picture("laurel"), picture("flags")]);
   const c = $("#share-canvas"), g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 1080, 1080);
-  grad.addColorStop(0, "#16213e"); grad.addColorStop(1, "#2f4bd8");
+  grad.addColorStop(0, "#15151e"); grad.addColorStop(1, "#3a0d12");
   g.fillStyle = grad; g.fillRect(0, 0, 1080, 1080);
-  g.strokeStyle = "#f5a524"; g.lineWidth = 10; g.strokeRect(40, 40, 1000, 1000);
+  for (let i = 0; i < 27; i++) for (let j = 0; j < 2; j++) {  // chequered strips, top and bottom
+    g.fillStyle = (i + j) % 2 ? "#ffffff" : "#15151e";
+    g.fillRect(i * 40, j * 40, 40, 40); g.fillRect(i * 40, 1000 + j * 40, 40, 40);
+  }
+  g.strokeStyle = "#ffc400"; g.lineWidth = 8; g.strokeRect(40, 110, 1000, 860);
   g.textAlign = "center"; g.direction = "rtl";
-  const font = (w, s) => { g.font = `${w} ${s}px "Alexandria", Tahoma, sans-serif`; };
+  const font = (w, s) => { g.font = `${w} ${s}px "Changa", Tahoma, sans-serif`; };
   const fit = (text, w, size, y, color) => {
     do { font(w, size); size -= 4; } while (g.measureText(text).width > 940 && size > 24);
     g.fillStyle = color; g.fillText(text, 540, y);
   };
-  font(400, 190); g.fillText("👑", 540, 290);
-  fit("حصلت على لقب", 400, 48, 400, "#cdd6ff");
-  fit(title, 800, 104, 540, "#f5a524");
-  fit(state.me.name, 800, 72, 680, "#ffffff");
+  if (laurel) g.drawImage(laurel, 430, 140, 220, 220);
+  fit("حصلت على لقب", 400, 48, 430, "#d8d8e0");
+  fit(title, 800, 104, 560, "#ffc400");
+  fit(state.me.name, 800, 72, 690, "#ffffff");
   fit(`${num(correct)} إجابة صحيحة`, 600, 52, 790, "#ffffff");
-  fit(chapter, 400, 40, 860, "#cdd6ff");
-  fit("⚗️ تحدي الكيمياء", 600, 44, 980, "#f5a524");
+  fit(chapter, 400, 40, 860, "#d8d8e0");
+  if (flags) g.drawImage(flags, 300, 885, 64, 64);
+  fit("تحدي الكيمياء", 700, 44, 935, "#ffc400");
   $("#share-download").href = c.toDataURL("image/png");
 }
 async function shareSend() {

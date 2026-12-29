@@ -1,0 +1,109 @@
+<svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" viewBox="0 0 516.337 516.337" style="enable-background:new 0 0 516.337 516.337;" xml:space="preserve">
+<g>
+	<g>
+		<g>
+			<rect x="9.668" y="7.5" style="fill:#57758D;" width="497" height="60.989"/>
+			<polygon style="fill:#4B6276;" points="33.168,45.974 33.168,7.5 9.668,7.5 9.668,68.489 506.668,68.489 506.668,45.974 &#9;&#9;&#9;"/>
+			<polygon style="fill:#FEE95D;" points="101.083,188.489 9.668,188.489 9.668,68.489 101.083,68.489 108.168,113.489 &#9;&#9;&#9;"/>
+			<polygon style="fill:#F7D700;" points="33.168,165.827 33.168,68.489 9.668,68.489 9.668,188.489 101.083,188.489 &#10;&#9;&#9;&#9;&#9;101.083,165.827 &#9;&#9;&#9;"/>
+			<rect x="101.083" y="68.489" style="fill:#8AD8F6;" width="405.585" height="120"/>
+			<polygon style="fill:#54C9F3;" points="124.583,165.827 124.583,68.489 101.083,68.489 101.083,188.489 506.668,188.489 &#10;&#9;&#9;&#9;&#9;506.668,165.827 &#9;&#9;&#9;"/>
+			<rect x="101.083" y="188.489" style="fill:#E3E9EE;" width="405.585" height="120"/>
+			<polygon style="fill:#C6D2DB;" points="124.583,285.827 124.583,188.489 101.083,188.489 101.083,308.489 506.668,308.489 &#10;&#9;&#9;&#9;&#9;506.668,285.827 &#9;&#9;&#9;"/>
+			<rect x="101.083" y="308.489" style="fill:#E3E9EE;" width="405.585" height="120"/>
+			<polygon style="fill:#C6D2DB;" points="124.583,405.827 124.583,308.489 101.083,308.489 101.083,428.489 506.668,428.489 &#10;&#9;&#9;&#9;&#9;506.668,405.827 &#9;&#9;&#9;"/>
+			<rect x="9.668" y="188.277" style="fill:#8AE897;" width="91.415" height="120"/>
+			<polygon style="fill:#54E072;" points="33.168,285.614 33.168,188.277 9.668,188.277 9.668,308.277 101.083,308.277 &#10;&#9;&#9;&#9;&#9;101.083,285.614 &#9;&#9;&#9;"/>
+			<rect x="11.966" y="308.064" style="fill:#F05475;" width="91.415" height="120"/>
+			<polygon style="fill:#E21743;" points="33.168,405.402 33.168,308.064 9.668,308.064 9.668,428.064 101.083,428.064 &#10;&#9;&#9;&#9;&#9;101.083,405.402 &#9;&#9;&#9;"/>
+			<rect x="205.716" y="98.489" style="fill:#F05475;" width="210" height="30"/>
+			<rect x="205.716" y="218.489" style="fill:#8CA3B7;" width="210" height="30"/>
+			<rect x="205.716" y="338.489" style="fill:#8CA3B7;" width="210" height="30"/>
+		</g>
+		<line style="fill:none;stroke:#FFFFFF;stroke-width:15;stroke-miterlimit:10;" x1="47.987" y1="38.489" x2="32.987" y2="38.489"/>
+		<line style="fill:none;stroke:#FFFFFF;stroke-width:15;stroke-miterlimit:10;" x1="78.147" y1="38.489" x2="63.147" y2="38.489"/>
+	</g>
+	<g>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="506.668,390.957 506.668,428.489 &#10;&#9;&#9;&#9;9.668,428.489 9.668,7.5 506.668,7.5 506.668,375.957 &#9;&#9;"/>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="33.168,98.489 55.615,98.489 &#10;&#9;&#9;&#9;55.615,165.872 &#9;&#9;"/>
+		<path style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" d="M78.168,278.277H40.487v-10.998l25.17-22.446&#10;&#9;&#9;&#9;c3.235-2.885,5.086-7.014,5.086-11.35v0c0-8.399-6.808-15.207-15.207-15.207h0c-8.311,0-15.048,6.737-15.048,15.048v3.526"/>
+		<g>
+			<path style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" d="M33.168,338.372h22.479c8.284,0,15,6.716,15,15&#10;&#9;&#9;&#9;&#9;v0c0,8.284-6.716,15-15,15h-15"/>
+			<path style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" d="M40.647,368.372h15c8.284,0,15,6.716,15,15v0&#10;&#9;&#9;&#9;&#9;c0,8.284-6.716,15-15,15H33.168"/>
+		</g>
+		<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="9.668" y1="68.489" x2="506.668" y2="68.489"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="9.668" y1="188.489" x2="506.668" y2="188.489"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="9.668" y1="308.468" x2="506.668" y2="308.468"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="101.083" y1="120.957" x2="101.083" y2="428.489"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="101.083" y1="68.489" x2="101.083" y2="105.957"/>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="128.794,144.368 153.168,119.994 &#10;&#9;&#9;&#9;177.542,144.368 &#9;&#9;"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="123.168" y1="248.489" x2="183.168" y2="248.489"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="123.168" y1="368.447" x2="183.168" y2="368.447"/>
+		<rect x="205.716" y="98.489" style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" width="210" height="30"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="198.168" y1="158.489" x2="348.168" y2="158.489"/>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="258.168,248.489 205.716,248.489 &#10;&#9;&#9;&#9;205.716,218.489 415.716,218.489 415.716,248.489 273.168,248.489 &#9;&#9;"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="198.168" y1="278.489" x2="348.168" y2="278.489"/>
+		<rect x="205.716" y="338.489" style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" width="210" height="30"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="198.168" y1="398.489" x2="348.168" y2="398.489"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="445.764" y1="428.489" x2="445.764" y2="511.957"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="385.732" y1="428.489" x2="385.732" y2="511.957"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="385.732" y1="428.489" x2="445.764" y2="511.957"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="445.764" y1="428.489" x2="385.732" y2="511.957"/>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="445.764,458.809 472.046,458.809 &#10;&#9;&#9;&#9;495.328,428.649 &#9;&#9;"/>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="385.732,458.809 359.45,458.809 &#10;&#9;&#9;&#9;336.168,428.649 &#9;&#9;"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="131.099" y1="428.489" x2="131.099" y2="511.957"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="71.067" y1="428.489" x2="71.067" y2="511.957"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="71.067" y1="428.489" x2="131.099" y2="511.957"/>
+		
+			<line style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" x1="131.099" y1="428.489" x2="71.067" y2="511.957"/>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="131.099,458.809 157.381,458.809 &#10;&#9;&#9;&#9;180.663,428.649 &#9;&#9;"/>
+		<polyline style="fill:none;stroke:#000000;stroke-width:15;stroke-miterlimit:10;" points="71.067,458.809 44.785,458.809 &#10;&#9;&#9;&#9;21.503,428.649 &#9;&#9;"/>
+	</g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+<g>
+</g>
+</svg>
