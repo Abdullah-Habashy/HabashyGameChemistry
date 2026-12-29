@@ -30,7 +30,7 @@ function graphSvg(g, small) {
   const Rm = hasLegend ? (small ? 86 : 120) : (small ? 14 : 20), Tm = 12, Bm = small ? 30 : 44;
   const pw = W - Lm - Rm, ph = H - Tm - Bm, fs = small ? 11 : 13, id = `gah${++graphSeq}`;
   const X = (v) => Lm + v / 10 * pw, Y = (v) => Tm + ph - v / 10 * ph;
-  const colors = ["#0f766e", "#c26a00", "#1f6fd1", "#8a5a2b"];
+  const colors = ["#3de8ff", "#ffb347", "#c6ff3d", "#ff8fb0"];
   const ltr = (t) => esc(t).replace(/[A-Za-z0-9\[(][A-Za-z0-9\u2070-\u209f\u00b2\u00b3\u00b9+\-\u2212()\[\]. ]*/g, (m) => "\u2066" + m + "\u2069");
   let o = `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="رسم بياني: ${esc(g.y || "")} مقابل ${esc(g.x || "")}">
     <defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
@@ -101,7 +101,7 @@ const fail = (e) => toast(e.message, "bad");
 // ---------------------------------------------------------------- sound
 let audioCtx = null;
 let soundOn = localStorage.getItem("hg_sound") !== "off";
-function drawSoundButton() { const b = $("#sound-btn"); if (b) { b.textContent = soundOn ? "🔊" : "🔇"; b.title = soundOn ? "إيقاف الصوت" : "تشغيل الصوت"; } }
+function drawSoundButton() { const b = $("#sound-btn"); if (b) { b.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 4V6L7 10z"/>${soundOn ? '<path d="M15 9a4 4 0 0 1 0 6"/><path d="M17.5 6.5a8 8 0 0 1 0 11"/>' : '<path d="M15 9.5l5 5"/><path d="M20 9.5l-5 5"/>'}</svg>`; b.title = soundOn ? "إيقاف الصوت" : "تشغيل الصوت"; } }
 // Browsers only allow sound after a tap, so the audio context is prepared inside the tap itself.
 function unlockSound() {
   if (!soundOn) return;
@@ -135,11 +135,29 @@ function chapterOptions(selected, allLabel = "كل الأبواب") {
 }
 
 // ---------------------------------------------------------------- shell
-// Racing icons live in web/icons (one consistent set); ic("car") gives the <img> for one.
-const ic = (name, cls = "") => `<img class="ic ${cls}" src="/static/icons/${name}.svg" alt="" draggable="false">`;
+// One set of line icons, drawn in the text colour; ic("flags") gives the <svg> for one.
+const FLAG = '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/>';
+const GAUGE = '<path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 12l5-5"/><circle cx="12" cy="12" r="1.5"/>';
+const REDO = '<path d="M4 12a8 8 0 0 1 13.5-5.8L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.5 5.8L4 16"/><path d="M4 20v-4h4"/>';
+const CUP = '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4"/><path d="M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4"/><path d="M8.5 20h7"/>';
+const ICONS = {
+  flags: FLAG, wheel: GAUGE, speedometer: GAUGE, pitstop: REDO, wrench: REDO, trophy: CUP, podium: CUP,
+  finish: '<path d="M5 21V4"/><path d="M5 4h14v9H5"/><path d="M12 4v9"/><path d="M5 8.5h14"/>',
+  "pin-flag": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
+  car: '<path d="M3 16v-2l1.5-3.5A2 2 0 0 1 6.4 9h8.2a3 3 0 0 1 2.4 1.2L19 13l2 .6V16h-2"/><path d="M9 16h6"/><path d="M3 16h2"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/>',
+  cone: '<path d="M12 4l8 15H4z"/><path d="M12 10v4"/><path d="M12 16.6v.1"/>',
+  grandstand: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',
+  helmet: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  laurel: '<path d="M4 8l4 4 4-7 4 7 4-4-2 10H6z"/>',
+  lights: '<circle cx="12" cy="13" r="7"/><path d="M12 13V9"/><path d="M10 3h4"/>',
+  medal: '<circle cx="12" cy="14" r="5"/><path d="M9 3l3 6 3-6"/>',
+  piston: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  track: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/>',
+  clipboard: '<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 11h6"/><path d="M9 15h4"/>',
+};
+const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || FLAG}</svg>`;
 const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
-// A progress bar drawn as a race track: the car sits at the percentage and the finish flag is at the end.
-const track = (pct, cls = "") => `<div class="track ${cls}"><i style="width:${pct}%"></i><span class="car" style="--p:${pct}%">${ic("car")}</span></div>`;
+const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
 const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"], ["home", "helmet", "بياناتي"]];
 const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "podium", "الشرف"]];
 
@@ -189,7 +207,7 @@ function showAuth(tab = "login", error = "") {
   $("#topbar").hidden = true; $("#nav").hidden = true;
   const reg = tab === "register";
   app.innerHTML = `<div class="auth">
-    <div class="auth-hero"><div class="auth-art">${ic("flags")}${ic("car")}</div>
+    <div class="auth-hero"><div class="auth-art">${ic("flags")}</div>
       <h1>حلبة الكيمياء</h1>
       <p class="sub">حل أسرع، اتقدّم في الترتيب، واكسب لقب الباب</p></div>
     <div class="card">
@@ -247,7 +265,7 @@ async function viewHome() {
       const p = c.total ? Math.round(100 * c.correct / c.total) : 0;
       return `<div class="chapter">
         <div class="row"><span class="grow">${esc(c.name)}</span><b>${num(p)}٪</b></div>
-        ${track(p, "slim")}
+        ${track(p)}
         <div class="row wrap"><span class="muted grow">${num(c.correct)} من ${num(c.total)} سؤال${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
         <button class="btn small ghost" data-go="play" data-chapter="${c.id}">${c.correct || c.mistakes ? "يلا نكمل حل" : "ابدأ حل"}</button></div></div>`;
     }).join("")}</div>`;
@@ -307,7 +325,7 @@ function drawStart() {
   const me = state.me;
   box.innerHTML = !state.startOpen ? `<button class="btn big block" data-action="openStart">ابدأ</button>`
     : `<div class="picks two"><button class="btn big" data-action="startPractice">ابدأ عادي</button>
-        <button class="btn big gold" data-action="startTimed">ابدأ بوقت</button></div>
+        <button class="btn big line" data-action="startTimed">${ic("lights")}ابدأ بوقت</button></div>
       <p class="note">ابدأ بوقت: ${num(me.timed_seconds)} ثانية لكل سؤال، والإجابة الصح بـ ${num(me.timed_points)} نقطة بدل نقطة.</p>`;
 }
 
@@ -357,11 +375,17 @@ function tickQuestion() {
   const p = state.play, el = $("#q-timer");
   if (!p || !p.question || p.result || p.expired) return;
   const left = Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000));
-  if (el) { $("b", el).textContent = num(left); el.classList.toggle("low", left <= 5); }
+  if (el) { el.innerHTML = lightsBody(left); el.classList.toggle("low", left <= 5); }
   // An answer already on its way to the server is judged there, not cut off here.
-  if (left <= 0 && !p.busy) { p.expired = true; stopPlayTimers(); drawPractice(); }
+  if (left <= 0 && !p.busy) { p.expired = true; p.log.push("out"); stopPlayTimers(); drawPractice(); }
 }
 // Stops the automatic move to the next question, e.g. when the student wants to read or report.
+// The clock of a timed question, as the five lamps over a starting grid: they go out one by one.
+const LAMPS = 5;
+function lightsBody(left) {
+  const lit = Math.ceil(LAMPS * left / state.me.timed_seconds);
+  return Array.from({ length: LAMPS }, (_, k) => `<i class="${k < lit ? "on" : ""}"></i>`).join("") + `<b>${num(left)}</b>`;
+}
 function holdAuto() {
   const p = state.play;
   if (!p || !p.auto) return;
@@ -374,11 +398,14 @@ function drawPractice() {
   const back = p.source === "mistakes" ? "mistakes" : "play";
   const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${back}">→ رجوع</button>
     <span class="grow muted">اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">${ic("piston", "sm")}${num(p.combo)} متتالية</span>` : ""}</span>
-    ${p.timed && q && !p.result && !p.expired ? `<span class="q-timer" id="q-timer" title="الوقت الباقي للسؤال">${ic("lights", "sm")}<b>${num(Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)))}</b></span>` : ""}</div>`;
+    ${p.timed && q && !p.result && !p.expired ? `<span class="q-timer" id="q-timer" title="الوقت الباقي للسؤال">${lightsBody(Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)))}</span>` : ""}</div>`;
   // How much of the chosen questions is finished, drawn as a line and not as text.
   const finished = Math.min(p.total, p.base + p.done);
   const bar = p.total ? `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${finished}"
     aria-label="خلصت ${finished} من ${p.total} سؤال"><i style="width:${100 * finished / p.total}%"></i></div>` : "";
+  // The last answers of this run, one short mark each: right, wrong, or out of time; white is the question on screen.
+  const live = Boolean(q) && !p.result && !p.expired, recent = p.log.slice(live ? -9 : -10);
+  const sectors = `<div class="sectors" aria-hidden="true">${recent.map((s) => `<i class="${s}"></i>`).join("")}${live ? `<i class="now"></i>` : ""}${"<i></i>".repeat(10 - recent.length - (live ? 1 : 0))}</div>`;
   if (!q) {
     const none = p.done === 0;
     app.innerHTML = header + `<div class="card empty">${ic("finish", "xxl")}<h3>${p.source === "mistakes"
@@ -417,7 +444,7 @@ function drawPractice() {
     <span class="chip">${esc(q.chapter || "")}</span> ${q.lesson ? `<span class="chip gold">${esc(q.lesson)}</span>` : ""}
     <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}${options}${feedback}
     <div class="row q-foot"><button class="link faint" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ</button>
-      <span class="grow"></span><button class="pause-btn" data-action="pause">⏸ توقف مؤقتًا</button></div></div>` + bar;
+      <span class="grow"></span><button class="pause-btn" data-action="pause">⏸ توقف مؤقتًا</button></div></div>` + sectors + bar;
 }
 
 // ---------------------------------------------------------------- mistakes
@@ -454,11 +481,14 @@ function drawMistakes(pop) {
 // ---------------------------------------------------------------- boards
 const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["accuracy", "الدقة"], ["combo", "صح ورا بعض"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
 const posCell = (rank) => `<span class="pos ${rank <= 3 ? "p" + rank : ""}">${num(rank)}</span>`;
-function boardRows(rows, value) {
+// A board reads like a race classification: place, name, the gap to the one ahead, and the score.
+function boardRows(rows, value, gap = null) {
   if (!rows.length) return `<div class="empty">اللوحة لسه فاضية. كن أول اسم فيها!</div>`;
-  return rows.map((r) => `<div class="board-row ${r.user_id === state.me.id ? "me" : ""}">${posCell(r.rank)}
-    <span class="grow">${esc(r.name)}${r.streak ? ` <span class="muted streak-tag">${ic("speedometer", "sm")}${num(r.streak)}</span>` : ""}</span><span class="score">${value(r)}</span></div>`).join("");
+  return rows.map((r, k) => `<div class="board-row ${r.rank <= 3 ? "p" + r.rank : ""} ${r.user_id === state.me.id ? "me" : ""}">${posCell(r.rank)}
+    <span class="grow name">${esc(r.name)}${r.user_id === state.me.id ? " (أنت)" : ""}${r.streak ? ` <span class="muted streak-tag">${ic("speedometer", "sm")}${num(r.streak)}</span>` : ""}</span>
+    ${gap ? `<span class="gap" title="الفرق عن اللي قدامه">${k ? gap(rows[k - 1], r) : ""}</span>` : ""}<span class="score">${value(r)}</span></div>`).join("");
 }
+const pointsGap = (ahead, r) => { const d = Math.round(10 * (ahead.correct - r.correct)) / 10; return d ? "\u2212" + num(d) : "="; };
 const dateFmt = (key, opts) => new Date(key + (key.length === 7 ? "-01" : "") + "T12:00:00").toLocaleDateString("ar-EG", opts);
 
 async function viewBoards() {
@@ -467,18 +497,18 @@ async function viewBoards() {
   if (["d", "w", "m", "a"].includes(b)) {
     const data = await api(`/api/board/period/${b}`);
     body = (state.me.role === "student" ? `<div class="card rank-card">${rankLine(data.me, "ترتيبك")}</div>` : "") +
-      `<div class="card">${boardRows(data.rows, (r) => num(r.correct))}</div>
+      `<div class="card tower">${boardRows(data.rows, (r) => num(r.correct), pointsGap)}</div>
        <p class="muted">الترتيب بالنقط: السؤال الصح بنقطة، وبـ ${num(state.me.timed_points)} نقطة لو حلّيته في «ابدأ بوقت». كل سؤال بيتحسب مرة واحدة، وعند التساوي الأسبق هو الأعلى.</p>`;
   } else if (b === "accuracy") {
     const data = await api("/api/board/accuracy"), me = data.me;
     const mine = me.rank ? `ترتيبك <b>${num(me.rank)}</b> بدقة ${num(me.percent)}٪`
       : `لازم تحل ${num(me.min)} سؤالًا جديدًا على الأقل عشان تدخل اللوحة (حلّيت ${num(me.attempts)}).`;
     body = (state.me.role === "student" ? `<div class="card rank-card"><p>${mine}</p></div>` : "") +
-      `<div class="card">${boardRows(data.rows, (r) => `${num(r.percent)}٪ <span class="muted">من ${num(r.attempts)}</span>`)}</div>
+      `<div class="card tower">${boardRows(data.rows, (r) => `${num(r.percent)}٪ <span class="muted">من ${num(r.attempts)}</span>`)}</div>
        <p class="muted">نسبة الإجابات الصحيحة من أول محاولة.</p>`;
   } else if (b === "combo") {
     const data = await api("/api/board/combo");
-    body = `<div class="card">${boardRows(data.rows, (r) => `${ic("piston", "sm")}${num(r.best)}`)}</div>
+    body = `<div class="card tower">${boardRows(data.rows, (r) => `${ic("piston", "sm")}${num(r.best)}`)}</div>
       <p class="muted">أكبر عدد أسئلة جديدة جاوبتها صح ورا بعض من غير ولا غلطة.</p>`;
   } else if (b === "titles") {
     const data = await api("/api/board/titles");
@@ -569,13 +599,11 @@ async function shareTitle(el) {
   const [laurel, flags] = await Promise.all([picture("laurel"), picture("flags")]);
   const c = $("#share-canvas"), g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 1080, 1080);
-  grad.addColorStop(0, "#15151e"); grad.addColorStop(1, "#3a0d12");
+  grad.addColorStop(0, "#0b1026"); grad.addColorStop(1, "#1b2552");
   g.fillStyle = grad; g.fillRect(0, 0, 1080, 1080);
-  for (let i = 0; i < 27; i++) for (let j = 0; j < 2; j++) {  // chequered strips, top and bottom
-    g.fillStyle = (i + j) % 2 ? "#ffffff" : "#15151e";
-    g.fillRect(i * 40, j * 40, 40, 40); g.fillRect(i * 40, 1000 + j * 40, 40, 40);
-  }
-  g.strokeStyle = "#ffc400"; g.lineWidth = 8; g.strokeRect(40, 110, 1000, 860);
+  g.shadowColor = "#3de8ff"; g.shadowBlur = 40;  // glowing frame
+  g.strokeStyle = "#3de8ff"; g.lineWidth = 6; g.strokeRect(50, 50, 980, 980);
+  g.shadowBlur = 0;
   g.textAlign = "center"; g.direction = "rtl";
   const font = (w, s) => { g.font = `${w} ${s}px "IBM Plex Sans Arabic", Tahoma, sans-serif`; };
   const fit = (text, w, size, y, color) => {
@@ -583,13 +611,13 @@ async function shareTitle(el) {
     g.fillStyle = color; g.fillText(text, 540, y);
   };
   if (laurel) g.drawImage(laurel, 430, 140, 220, 220);
-  fit("حصلت على لقب", 400, 48, 430, "#d8d8e0");
-  fit(title, 800, 104, 560, "#ffc400");
+  fit("حصلت على لقب", 400, 48, 430, "#8e98c9");
+  fit(title, 800, 104, 560, "#c6ff3d");
   fit(state.me.name, 800, 72, 690, "#ffffff");
   fit(`${num(correct)} إجابة صحيحة`, 600, 52, 790, "#ffffff");
-  fit(chapter, 400, 40, 860, "#d8d8e0");
+  fit(chapter, 400, 40, 860, "#8e98c9");
   if (flags) g.drawImage(flags, 300, 885, 64, 64);
-  fit("حلبة الكيمياء", 700, 44, 935, "#ffc400");
+  fit("حلبة الكيمياء", 700, 44, 935, "#3de8ff");
   $("#share-download").href = c.toDataURL("image/png");
 }
 async function shareSend() {
@@ -636,7 +664,7 @@ const ACTIONS = {
       const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen, timed: p.timed });
       if (state.play !== p) return;
       stopPlayTimers();
-      p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo;
+      p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo; p.log.push(r.correct ? "ok" : "no");
       if (r.counted) playChime();
       r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind)).forEach((ev) => toast(ev.text, "gold"));
       // A right answer moves on by itself after a short wait; a wrong one waits for the student to read why.
@@ -665,7 +693,7 @@ const ACTIONS = {
     const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
     const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
     localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
-      base: p.base + p.done, timed: p.timed, label, until: hours ? Date.now() + hours * 3600000 : null }));
+      base: p.base + p.done, timed: p.timed, log: p.log.slice(-10), label, until: hours ? Date.now() + hours * 3600000 : null }));
     closeModal(); stopPlayTimers(); state.play = null;
     toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
     go("play");
@@ -708,7 +736,7 @@ function startPlay(source, saved = null, timed = false) {
   }
   stopPlayTimers();
   state.play = { source, chapterId, topics, total, base, timed, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null,
-    busy: false, expired: false, auto: false, endsAt: 0 };
+    busy: false, expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [] };
   state.view = source === "mistakes" ? "mistakes" : "play";
   drawShell(); window.scrollTo(0, 0);
   loadQuestion().catch(fail);
