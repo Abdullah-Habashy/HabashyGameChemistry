@@ -112,11 +112,11 @@ function unlockSound() {
 }
 // Recorded sounds (web/sfx): the engine, the launch, the horn, the gear shift and the quiet crowd behind a run.
 const SFX = {};
-function sfx(name, vol = 0.5) {
+function sfx(name, vol = 0.5, rate = 1) {
   if (!soundOn) return;
   try {
     const a = SFX[name] || (SFX[name] = new Audio(`/static/sfx/${name}.mp3`));
-    a.pause(); a.currentTime = 0; a.volume = vol; a.play().catch(() => {});
+    a.pause(); a.currentTime = 0; a.volume = vol; a.preservesPitch = false; a.playbackRate = rate; a.play().catch(() => {});
   } catch (e) { /* a missing or blocked sound never stops the run */ }
 }
 let crowd = null;
@@ -141,8 +141,8 @@ function tone(freq, at, dur, { type = "triangle", vol = 0.2, to = 0 } = {}) {
 }
 // A right answer: a rising run of notes, a semitone higher for every right answer in a row.
 function playChime(combo = 1) {
-  const k = Math.pow(2, Math.min(Math.max(combo, 1) - 1, 7) / 12);
-  [[1046.5, 0], [1318.5, 0.09], [1568, 0.18], [2093, 0.27]].forEach(([f, at], i) => tone(f * k, at, i === 3 ? 0.6 : 0.28, { type: i === 3 ? "sine" : "triangle", vol: 0.22 }));
+  // A soft dashboard "ding"; it climbs a semitone with each right answer in a row, up to seven.
+  sfx("ding", 0.3, Math.pow(2, Math.min(Math.max(combo, 1) - 1, 7) / 12));
 }
 // A wrong answer or time running out: a short low braking sound.
 const playBrake = () => tone(230, 0, 0.3, { type: "sawtooth", vol: 0.12, to: 70 });
