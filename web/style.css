@@ -54,9 +54,10 @@ body[data-scene="notifications"] #scene::before, body[data-scene="teacher"] #sce
 body[data-scene="home"] #scene::before { background-image: url(/static/img/track.jpg); opacity: .3; }
 @keyframes drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.1) translate(-2%, 1.5%); } }
 /* The racer's card: a driver stands on the far side of the name, like an athlete's profile. */
-/* The driver stands on the left of the profile card, head above its top edge, and breathes. */
+/* The driver stands on the left of the profile card, head above its top edge, and breathes.
+   The box keeps spare room above and beside him, so the breathing never cuts his helmet. */
 .hero.driver { overflow: visible; margin-top: 44px; padding: 12px 14px 12px 128px; }
-.driver-fig { position: absolute; left: 0; top: -40px; bottom: 0; width: 124px; overflow: hidden; border-radius: 0 0 0 var(--radius); pointer-events: none; }
+.driver-fig { position: absolute; left: -6px; top: -62px; bottom: 0; width: 136px; padding-top: 22px; box-sizing: border-box; overflow: hidden; border-radius: 0 0 0 var(--radius); pointer-events: none; }
 .driver-fig img { display: block; width: 112px; margin: 0 auto; transform-origin: 50% 100%; animation: breathe 2.8s ease-in-out infinite alternate;
   filter: brightness(1.3) drop-shadow(0 0 10px rgba(61,232,255,.45)); }
 .hero.driver .hero-top { margin-bottom: 6px; } .hero.driver .hero-streak { padding: 4px 9px; } .hero.driver .hero-streak .ic { width: 22px; height: 22px; }
@@ -260,9 +261,15 @@ th { color: var(--muted); font-weight: 500; }
 .paused { border-inline-start: 4px solid var(--gold); } .paused.due { border-inline-start-color: var(--bad); } .paused p { margin: 0; }
 .fold { margin-bottom: 14px; } .fold .caret { margin-inline-start: 6px; }
 .note { color: var(--muted); font-size: 15px; }
-/* The rule of the mistakes page shows big for a moment, then settles to its normal size. */
-.note.pop { animation: notepop 1.6s ease-out; }
-@keyframes notepop { 0%, 45% { font-size: 22px; font-weight: 700; color: var(--ink); } 100% { font-size: 15px; font-weight: 400; color: var(--muted); } }
+/* Opening the mistakes page: each of its two rules gives a quick light shake, lit white, then dims; one after the other, 4 seconds in all. */
+.note.pop { animation: notepop 2s ease-out; } .note.pop.second { animation-delay: 2s; }
+@keyframes notepop {
+  0% { color: #fff; text-shadow: 0 0 14px rgba(255,255,255,.75); transform: translateX(0); }
+  4% { transform: translateX(-4px); } 8% { transform: translateX(4px); } 12% { transform: translateX(-3px); }
+  16% { transform: translateX(3px); } 20% { transform: translateX(-1px); } 24% { transform: translateX(0); }
+  60% { color: #fff; text-shadow: 0 0 14px rgba(255,255,255,.75); }
+  100% { color: var(--muted); text-shadow: none; transform: translateX(0); }
+}
 
 /* Solving: timer of a timed question, the plain mark of a wrong answer, and the next bar with its short wait. */
 .start-row .picks { margin: 0; } .start-row .note { margin: 8px 0 0; }
