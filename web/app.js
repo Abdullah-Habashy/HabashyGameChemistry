@@ -1,7 +1,8 @@
 "use strict";
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
-const state = { me: null, view: "home", chapterId: 0, board: "d", teacherTab: "overview", play: null, exam: null };
+const state = { me: null, view: "home", chapterId: 0, board: "d", teacherTab: "overview", play: null, exam: null,
+  topics: new Set(), topicList: [] };
 
 // ---------------------------------------------------------------- helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -257,20 +258,61 @@ async function viewHome() {
 }
 
 // ---------------------------------------------------------------- practice
+// A chosen topic is remembered as "chapterId|lesson".
+const topicKey = (chapterId, lesson) => `${chapterId}|${lesson}`;
+function chosenTopics() {
+  return [...state.topics].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
+}
+function drawTopics() {
+  const box = $("#topics-box");
+  if (!box) return;
+  const chapters = state.topicList.filter((c) => !state.chapterId || c.id === state.chapterId);
+  let picked = 0, questions = 0;
+  for (const c of state.topicList) for (const t of c.topics) if (state.topics.has(topicKey(c.id, t.lesson))) { picked++; questions += t.total; }
+  const list = (c) => c.topics.map((t) => {
+    const key = topicKey(c.id, t.lesson);
+    return `<label class="topic"><input type="checkbox" data-topic="${esc(key)}" ${state.topics.has(key) ? "checked" : ""}>
+      <span class="grow">${esc(t.lesson)}</span><small>${num(t.solved)} من ${num(t.total)}</small></label>`;
+  }).join("");
+  box.innerHTML = `<h3>الموضوعات <span class="muted" style="font-weight:400">(اختياري)</span></h3>
+    <p class="muted">${picked ? `مختار ${num(picked)} موضوع · ${num(questions)} سؤال` : "من غير اختيار هتحل من كل موضوعات الباب. علّم على موضوع أو أكتر عشان تحل عليهم بس."}</p>
+    ${picked ? `<button class="link" data-action="clearTopics">مسح الاختيار</button>` : ""}
+    ${chapters.map((c) => `<details class="topics" ${chapters.length === 1 || c.topics.some((t) => state.topics.has(topicKey(c.id, t.lesson))) ? "open" : ""}>
+      <summary>${esc(c.name)}</summary>
+      <button class="link" data-action="pickChapterTopics" data-id="${c.id}">تحديد كل موضوعات الباب</button>${list(c)}</details>`).join("")}`;
+}
+
 async function viewPlay() {
   app.innerHTML = `
     <div class="card"><h2>اختر الباب</h2><select id="play-chapter">${chapterOptions(state.chapterId)}</select>
-      <h3>وضع التدريب</h3><p class="muted">سؤال بسؤال، والإجابة والشرح يظهروا فورًا.</p>
+      <div id="topics-box"><p class="muted">جارٍ تحميل الموضوعات…</p></div></div>
+    <div class="card"><h3>وضع التدريب</h3><p class="muted">سؤال بسؤال، والإجابة والشرح يظهروا فورًا.</p>
       <button class="btn block" data-action="startPractice">ابدأ التدريب</button></div>
     <div class="card"><h3>وضع الامتحان</h3><p class="muted">بوقت محدد (دقيقة لكل سؤال)، والنتيجة والشرح في الآخر.</p>
       <label>عدد الأسئلة</label><select id="exam-size">${state.me.exam_sizes.map((n) => `<option value="${n}">${num(n)} سؤال</option>`).join("")}</select>
       <button class="btn block gold" data-action="startExam">ابدأ الامتحان</button></div>`;
-  $("#play-chapter").addEventListener("change", (e) => { state.chapterId = Number(e.target.value); });
+  $("#play-chapter").addEventListener("change", (e) => {
+    state.chapterId = Number(e.target.value);
+    // Topics of other chapters would silently widen the choice, so drop them.
+    if (state.chapterId) for (const k of [...state.topics]) if (!k.startsWith(state.chapterId + "|")) state.topics.delete(k);
+    drawTopics();
+  });
+  $("#topics-box").addEventListener("change", (e) => {
+    const key = e.target.dataset.topic;
+    if (key === undefined) return;
+    if (e.target.checked) state.topics.add(key); else state.topics.delete(key);
+    drawTopics();
+  });
+  state.topicList = await api("/api/topics");
+  const known = new Set(state.topicList.flatMap((c) => c.topics.map((t) => topicKey(c.id, t.lesson))));
+  for (const k of [...state.topics]) if (!known.has(k)) state.topics.delete(k);
+  if (state.chapterId) for (const k of [...state.topics]) if (!k.startsWith(state.chapterId + "|")) state.topics.delete(k);
+  drawTopics();
 }
 
 async function loadQuestion() {
   const p = state.play;
-  const data = await api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen });
+  const data = await api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen, topics: p.topics });
   p.question = data.question;
   p.result = null;
   if (p.question) p.seen.push(p.question.id);
@@ -288,7 +330,7 @@ function drawPractice() {
     app.innerHTML = header + `<div class="card empty"><h3>${p.source === "mistakes"
       ? (none ? "مفيش أخطاء للمراجعة هنا 🎉" : "خلصت أخطاء الجلسة دي 👏")
       : (none ? "حلّيت كل الأسئلة الجديدة في الاختيار ده 🎉" : "خلصت الأسئلة الجديدة المتاحة 👏")}</h3>
-      <p>${p.source === "mistakes" ? "السؤال بيخرج من الدفتر لما تحله صح في يومين مختلفين." : "راجع دفتر أخطائك أو جرّب بابًا آخر."}</p>
+      <p>${p.source === "mistakes" ? "السؤال بيخرج من الدفتر لما تحله صح في يومين مختلفين." : "راجع دفتر أخطائك أو اختر موضوعات أو بابًا آخر."}</p>
       <div class="row wrap" style="justify-content:center"><button class="btn" data-go="home">الرئيسية</button>
       <button class="btn ghost" data-go="${p.source === "mistakes" ? "play" : "mistakes"}">${p.source === "mistakes" ? "أسئلة جديدة" : "دفتر الأخطاء"}</button></div></div>`;
     return;
@@ -546,9 +588,15 @@ const ACTIONS = {
     p.busy = false;
     drawPractice();
   },
+  clearTopics: () => { state.topics.clear(); drawTopics(); },
+  pickChapterTopics: (el) => {
+    const chapter = state.topicList.find((c) => c.id === Number(el.dataset.id));
+    if (chapter) chapter.topics.forEach((t) => state.topics.add(topicKey(chapter.id, t.lesson)));
+    drawTopics();
+  },
   startExam: async () => {
     try {
-      const data = await api("/api/exam/start", { chapter_id: state.chapterId, size: Number($("#exam-size").value) });
+      const data = await api("/api/exam/start", { chapter_id: state.chapterId, size: Number($("#exam-size").value), topics: chosenTopics() });
       state.exam = { ...data, answers: {}, running: true, endsAt: Date.now() + data.seconds * 1000 };
       state.view = "exam"; drawShell(); window.scrollTo(0, 0);
       drawExam();
@@ -577,7 +625,7 @@ const ACTIONS = {
 };
 
 function startPlay(source) {
-  state.play = { source, chapterId: state.chapterId, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null, busy: false,
+  state.play = { source, chapterId: state.chapterId, topics: source === "mistakes" ? [] : chosenTopics(), seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null, busy: false,
     score: state.me.rank_today.correct, justCounted: false };
   state.view = source === "mistakes" ? "mistakes" : "play";
   drawShell(); window.scrollTo(0, 0);

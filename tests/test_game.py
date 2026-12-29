@@ -258,3 +258,26 @@ def test_graphs_equations_and_replace_import(conn, tmp_path):
     db.import_questions(conn, small, replace=True)
     assert conn.execute("SELECT COUNT(*) FROM questions WHERE active=1").fetchone()[0] == 1
     assert len(boards.profile(conn, conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())["chapters"]) == 1
+
+
+def test_topics_limit_practice_and_exam(conn):
+    uid = make_user(conn, 1)
+    chapters = game.topics(conn, uid)
+    assert [len(c["topics"]) for c in chapters] == [15, 16, 14, 6]
+    assert sum(t["total"] for c in chapters for t in c["topics"]) == 1980
+    first, other = chapters[0]["topics"][1], chapters[3]["topics"][0]
+    picked = [[1, first["lesson"]], [4, other["lesson"]]]
+    allowed = {first["lesson"], other["lesson"]}
+    seen = []
+    for _ in range(first["total"] + other["total"]):
+        q = game.next_question(conn, uid, None, "new", seen, picked)
+        assert q["lesson"] in allowed
+        seen.append(q["id"])
+    assert game.next_question(conn, uid, None, "new", seen, picked) is None  # the choice is used up
+    exam = game.start_exam(conn, uid, None, 20, now=T0, topics=picked)
+    assert len(exam["questions"]) == 20 and {q["lesson"] for q in exam["questions"]} <= allowed
+    row = conn.execute("SELECT * FROM questions WHERE id=?", (seen[0],)).fetchone()
+    game.answer(conn, uid, row["id"], row["correct"], now=T0)
+    assert sum(t["solved"] for c in game.topics(conn, uid) for t in c["topics"]) == 1
+    with pytest.raises(game.GameError):
+        game.next_question(conn, uid, None, "new", [], ["not-a-pair"])

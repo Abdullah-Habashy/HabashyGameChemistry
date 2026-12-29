@@ -110,9 +110,22 @@ def _int_or_none(value) -> int | None:
 def question_next(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
     source = "mistakes" if data.get("source") == "mistakes" else "new"
     question = game.next_question(
-        conn, user["id"], _int_or_none(data.get("chapter_id")), source, data.get("exclude") or []
+        conn, user["id"], _int_or_none(data.get("chapter_id")), source, data.get("exclude") or [],
+        _topics(data),
     )
     return {"question": question}
+
+
+def _topics(data: dict) -> list:
+    value = data.get("topics") or []
+    if not isinstance(value, list):
+        raise HTTPException(400, "الطلب غير صحيح: topics لازم تكون قائمة.")
+    return value
+
+
+@app.get("/api/topics")
+def topics(user=Depends(student), conn=Depends(get_conn)):
+    return game.topics(conn, user["id"])
 
 
 @app.post("/api/answer")
@@ -130,7 +143,9 @@ def answer(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)
 
 @app.post("/api/exam/start")
 def exam_start(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
-    return game.start_exam(conn, user["id"], _int_or_none(data.get("chapter_id")), int(data.get("size") or 0))
+    return game.start_exam(
+        conn, user["id"], _int_or_none(data.get("chapter_id")), int(data.get("size") or 0), topics=_topics(data)
+    )
 
 
 @app.post("/api/exam/submit")

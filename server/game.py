@@ -44,11 +44,51 @@ def _chapter_names(conn: sqlite3.Connection) -> dict[int, str]:
     return {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM chapters")}
 
 
-def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclude: list[int]) -> dict | None:
-    params: list = [user_id]
-    chapter_sql = ""
+MAX_TOPICS = 100
+
+
+def _scope_filter(chapter_id: int | None, topics) -> tuple[str, list]:
+    """SQL condition and parameters limiting questions to a chapter and/or chosen topics.
+
+    A topic is a [chapter_id, lesson] pair. With topics chosen they alone decide the scope.
+    """
+    pairs = []
+    for item in (topics or [])[:MAX_TOPICS]:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            raise GameError("اختيار الموضوعات غير صحيح: كل موضوع لازم يكون [رقم الباب، اسم الموضوع].")
+        try:
+            pairs.append((int(item[0]), str(item[1])))
+        except (TypeError, ValueError):
+            raise GameError("اختيار الموضوعات غير صحيح: رقم الباب لازم يكون رقمًا.") from None
+    if pairs:
+        sql = " AND (" + " OR ".join("(q.chapter_id = ? AND q.lesson = ?)" for _ in pairs) + ")"
+        return sql, [value for pair in pairs for value in pair]
     if chapter_id:
-        chapter_sql = " AND q.chapter_id = ?"
+        return " AND q.chapter_id = ?", [chapter_id]
+    return "", []
+
+
+def topics(conn, user_id: int) -> list[dict]:
+    """Every chapter with its topics, how many questions each has and how many the student solved."""
+    rows = conn.execute(
+        "SELECT q.chapter_id, q.lesson, COUNT(*) AS total, "
+        "SUM(CASE WHEN uq.solved = 1 THEN 1 ELSE 0 END) AS solved "
+        "FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "
+        "WHERE q.active = 1 AND q.lesson != '' GROUP BY q.chapter_id, q.lesson ORDER BY q.chapter_id, MIN(q.id)",
+        (user_id,),
+    ).fetchall()
+    names = _chapter_names(conn)
+    out: dict[int, dict] = {}
+    for r in rows:
+        chapter = out.setdefault(r["chapter_id"], {"id": r["chapter_id"], "name": names.get(r["chapter_id"], ""), "topics": []})
+        chapter["topics"].append({"lesson": r["lesson"], "total": r["total"], "solved": r["solved"] or 0})
+    return list(out.values())
+
+
+def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclude: list[int],
+                  topics: list | None = None) -> dict | None:
+    params: list = [user_id]
+    chapter_sql, scope_params = _scope_filter(chapter_id, topics)
     exclude = [int(x) for x in exclude][:200]
     exclude_sql = f" AND q.id NOT IN ({','.join('?' * len(exclude))})" if exclude else ""
     if source == "mistakes":
@@ -64,8 +104,7 @@ def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclu
             f"WHERE q.active = 1 AND uq.question_id IS NULL{chapter_sql}{exclude_sql} "
             "ORDER BY RANDOM() LIMIT 1"
         )
-    if chapter_id:
-        params.append(chapter_id)
+    params.extend(scope_params)
     params.extend(exclude)
     row = conn.execute(sql, params).fetchone()
     if row is None:
@@ -284,12 +323,13 @@ def answer(conn, user_id: int, question_id: int, choice, now: int | None = None)
     return result
 
 
-def start_exam(conn, user_id: int, chapter_id: int | None, size: int, now: int | None = None) -> dict:
+def start_exam(conn, user_id: int, chapter_id: int | None, size: int, now: int | None = None,
+               topics: list | None = None) -> dict:
     now = now or now_ts()
     if size not in config.EXAM_SIZES:
         raise GameError(f"عدد أسئلة الامتحان لازم يكون واحدًا من: {', '.join(map(str, config.EXAM_SIZES))}.")
-    chapter_sql = " AND q.chapter_id = ?" if chapter_id else ""
-    params = [user_id] + ([chapter_id] if chapter_id else []) + [size]
+    chapter_sql, scope_params = _scope_filter(chapter_id, topics)
+    params = [user_id] + scope_params + [size]
     # New questions first, then ones already answered, so a small bank still fills an exam.
     rows = conn.execute(
         "SELECT q.* FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "
@@ -297,7 +337,7 @@ def start_exam(conn, user_id: int, chapter_id: int | None, size: int, now: int |
         params,
     ).fetchall()
     if not rows:
-        raise GameError("مفيش أسئلة متاحة في الباب المختار. اختر بابًا آخر أو «كل الأبواب».")
+        raise GameError("مفيش أسئلة متاحة في الباب أو الموضوعات المختارة. غيّر اختيارك أو اختر «كل الأبواب».")
     random.shuffle(rows)
     duration = len(rows) * config.EXAM_SECONDS_PER_QUESTION
     cur = conn.execute(
