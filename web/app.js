@@ -184,6 +184,8 @@ const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "pod
 function drawShell() {
   // While solving, the header steps aside: only the question stays on screen.
   $("#topbar").hidden = Boolean(state.play);
+  // Each tab has its own faded photo behind it; while solving there is none, so nothing pulls the eye from the question.
+  document.body.dataset.scene = state.play ? "" : state.view;
   const rank = $("#top-rank"), today = state.me.role === "student" && state.me.rank_today.rank;
   rank.hidden = !today;
   if (today) rank.innerHTML = `<b>${num(today)}</b>النهاردة`;
@@ -290,7 +292,7 @@ async function viewHome() {
         <button class="btn small ghost" data-go="play" data-chapter="${c.id}">${c.correct || c.mistakes ? "يلا نكمل حل" : "ابدأ حل"}</button></div></div>`;
     }).join("")}</div>`;
   app.innerHTML = `
-    <div class="card hero">
+    <div class="card hero driver">
       <div class="hero-top">${ic("helmet", "xl")}<div class="grow"><span class="hero-kicker">المتسابق</span><h2>${esc(me.name)}</h2></div>
         <div class="hero-streak">${ic("speedometer")}<b>${num(me.streak)}</b><small>يوم متتالي</small></div></div>
       <div class="goal-head"><b>${goalNow}</b></div>

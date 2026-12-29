@@ -41,6 +41,21 @@ p { margin: 0 0 8px; }
 .icon-btn { position: relative; background: var(--raise); border: 0; border-radius: 12px; width: 40px; height: 40px; color: #fff; font-size: 17px; }
 #bell-count { position: absolute; top: -4px; left: -4px; background: var(--bad); color: var(--primary-ink); border-radius: 10px; font-size: 11px; font-weight: 700; padding: 0 6px; line-height: 18px; }
 
+/* A faded photo behind each tab, drifting slowly like a game menu. */
+#scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); }
+#scene::before { content: ""; position: absolute; inset: -6%; background: center / cover no-repeat; opacity: 0; filter: blur(2px); transition: opacity .5s; animation: drift 34s ease-in-out infinite alternate; }
+#scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,16,38,.82), rgba(11,16,38,.45) 50%, rgba(11,16,38,.85)); }
+body[data-scene="play"] #scene::before { background-image: url(/static/img/track.jpg); opacity: .55; }
+body[data-scene="mistakes"] #scene::before { background-image: url(/static/img/garage.jpg); opacity: .55; }
+body[data-scene="boards"] #scene::before { background-image: url(/static/img/podium.jpg); opacity: .5; }
+body[data-scene="home"] #scene::before { background-image: url(/static/img/track.jpg); opacity: .3; }
+@keyframes drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.1) translate(-2%, 1.5%); } }
+/* The racer's card: a driver stands on the far side of the name, like an athlete's profile. */
+.hero.driver::before { content: ""; position: absolute; inset: 0; background: url(/static/img/driver.jpg) left center / cover no-repeat; opacity: .5;
+  -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent 78%); mask-image: linear-gradient(90deg, #000 30%, transparent 78%); animation: breathe 9s ease-in-out infinite alternate; transform-origin: 20% 40%; }
+.hero.driver > * { position: relative; }
+@keyframes breathe { from { transform: scale(1); } to { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { #scene::before, .hero.driver::before { animation: none; } }
 #app { max-width: 760px; margin: 0 auto; padding: 16px; }
 #nav {
   position: fixed; bottom: 0; right: 0; left: 0; z-index: 20; background: var(--bg); border-top: 1px solid var(--line);
