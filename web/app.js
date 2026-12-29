@@ -126,6 +126,8 @@ function ambience(on) {
     if (crowd.paused) crowd.play().catch(() => {});
   } else if (crowd) crowd.pause();
 }
+// The crowd stops when the page is hidden (screen locked, another tab) and comes back with it.
+document.addEventListener("visibilitychange", () => ambience(!document.hidden && Boolean(state.play)));
 // Every other sound is made here from plain tones, so there are no audio files to load.
 function tone(freq, at, dur, { type = "triangle", vol = 0.2, to = 0 } = {}) {
   if (!soundOn || !audioCtx) return;
@@ -682,29 +684,56 @@ async function shareTitle(el) {
     <a class="btn ghost grow" id="share-download" download="chemistry-title.png" style="text-align:center;text-decoration:none">تحميل الصورة</a>
     <button class="btn ghost" data-action="closeModal">إغلاق</button></div>`);
   try { await document.fonts.load('700 80px "IBM Plex Sans Arabic"'); await document.fonts.load('400 40px "IBM Plex Sans Arabic"'); } catch (e) { /* fallback font */ }
-  const picture = (name) => new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = `/static/icons/${name}.svg`; });
-  const [laurel, flags] = await Promise.all([picture("laurel"), picture("flags")]);
-  const c = $("#share-canvas"), g = c.getContext("2d");
-  const grad = g.createLinearGradient(0, 0, 1080, 1080);
-  grad.addColorStop(0, "#0b1026"); grad.addColorStop(1, "#1b2552");
-  g.fillStyle = grad; g.fillRect(0, 0, 1080, 1080);
+  const load = (src) => new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = src; });
+  const line = (name, color) => load("data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="240" height="240" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`));
+  // The car is the highest streak badge the student holds, if any.
+  const days = Math.max(0, ...state.me.badges.filter((b) => b.code.startsWith("streak")).map((b) => Number(b.code.slice(6))));
+  const car = CARS.find((x) => x[0] === days);
+  const [photo, driver, laurel, carPic] = await Promise.all([load("/static/img/podium.jpg"), load("/static/img/driver.webp"),
+    line("laurel", "#ffd84a"), car ? load(`/static/img/${car[2]}.jpg`) : null]);
+  const c = $("#share-canvas"), g = c.getContext("2d"), W = 1080;
+  g.fillStyle = "#0b1026"; g.fillRect(0, 0, W, W);
+  if (photo) {   // the podium photo fills the square, darkened so the words stay clear
+    const k = Math.max(W / photo.width, W / photo.height), w = photo.width * k, h = photo.height * k;
+    g.globalAlpha = 0.5; g.drawImage(photo, (W - w) / 2, (W - h) / 2, w, h); g.globalAlpha = 1;
+  }
+  const shade = g.createLinearGradient(0, 0, W, W);
+  shade.addColorStop(0, "rgba(11,16,38,.78)"); shade.addColorStop(1, "rgba(27,37,82,.9)");
+  g.fillStyle = shade; g.fillRect(0, 0, W, W);
   g.shadowColor = "#3de8ff"; g.shadowBlur = 40;  // glowing frame
-  g.strokeStyle = "#3de8ff"; g.lineWidth = 6; g.strokeRect(50, 50, 980, 980);
+  g.strokeStyle = "#3de8ff"; g.lineWidth = 6; g.strokeRect(40, 40, 1000, 1000);
   g.shadowBlur = 0;
+  // Chequered strip along the bottom of the frame.
+  for (let x = 0; x < 25; x++) for (let y = 0; y < 2; y++) { g.fillStyle = (x + y) % 2 ? "#eef2ff" : "#0b1026"; g.fillRect(43 + x * 39.76, 957 + y * 40, 39.76, 40); }
+  if (driver) {  // the driver stands on the left, feet on the chequered strip
+    const h = 800, w = driver.width * h / driver.height;
+    g.save(); g.shadowColor = "rgba(61,232,255,.6)"; g.shadowBlur = 36; g.filter = "brightness(1.25)";
+    g.drawImage(driver, 78, 957 - h, w, h); g.restore();
+  }
+  const CX = 690, MAXW = 640;   // the words sit in the right part, clear of the driver
   g.textAlign = "center"; g.direction = "rtl";
   const font = (w, s) => { g.font = `${w} ${s}px "IBM Plex Sans Arabic", Tahoma, sans-serif`; };
-  const fit = (text, w, size, y, color) => {
-    do { font(w, size); size -= 4; } while (g.measureText(text).width > 940 && size > 24);
-    g.fillStyle = color; g.fillText(text, 540, y);
+  const fit = (text, w, size, y, color, glow) => {
+    do { font(w, size); size -= 4; } while (g.measureText(text).width > MAXW && size > 24);
+    g.save(); if (glow) { g.shadowColor = color; g.shadowBlur = 28; }
+    g.fillStyle = color; g.fillText(text, CX, y); g.restore();
   };
-  if (laurel) g.drawImage(laurel, 430, 140, 220, 220);
-  fit("حصلت على لقب", 400, 48, 430, "#8e98c9");
-  fit(title, 800, 104, 560, "#c6ff3d");
-  fit(state.me.name, 800, 72, 690, "#ffffff");
-  fit(`${num(correct)} إجابة صحيحة`, 600, 52, 790, "#ffffff");
-  fit(chapter, 400, 40, 860, "#8e98c9");
-  if (flags) g.drawImage(flags, 300, 885, 64, 64);
-  fit("حلبة الكيمياء", 700, 44, 935, "#3de8ff");
+  if (laurel) g.drawImage(laurel, CX - 85, 95, 170, 170);
+  fit("حصلت على لقب", 400, 44, 325, "#8e98c9");
+  fit(title, 800, 100, 450, "#c6ff3d", true);
+  fit(state.me.name, 800, 68, 570, "#ffffff");
+  fit(`${num(correct)} إجابة صحيحة`, 600, 46, 655, "#ffd84a");
+  fit(chapter, 400, 36, 715, "#8e98c9");
+  if (carPic) {  // the car the student drives, in a gold frame
+    const w = 250, h = 156, x = CX - w / 2, y = 745;
+    g.save(); g.beginPath(); g.roundRect(x, y, w, h, 18); g.clip();
+    const k = Math.max(w / carPic.width, h / carPic.height);
+    g.drawImage(carPic, x + (w - carPic.width * k) / 2, y + (h - carPic.height * k) / 2, carPic.width * k, carPic.height * k); g.restore();
+    g.strokeStyle = "#ffd84a"; g.lineWidth = 4; g.beginPath(); g.roundRect(x, y, w, h, 18); g.stroke();
+    fit(`عربيته: ${car[1]}`, 600, 32, 935, "#ffd84a");
+  } else fit("حلبة الكيمياء", 700, 56, 860, "#3de8ff", true);
+  g.textAlign = "right"; font(700, 34); g.fillStyle = "#3de8ff"; g.fillText("حلبة الكيمياء", 1010, 100);
   $("#share-download").href = c.toDataURL("image/png");
 }
 async function shareSend() {
