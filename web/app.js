@@ -110,19 +110,32 @@ function unlockSound() {
     if (audioCtx.state === "suspended") audioCtx.resume();
   } catch (e) { audioCtx = null; }
 }
-function playChime() {
+// Every sound is made here from plain tones, so there are no audio files to load.
+function tone(freq, at, dur, { type = "triangle", vol = 0.2, to = 0 } = {}) {
   if (!soundOn || !audioCtx) return;
-  const t0 = audioCtx.currentTime + 0.02;
-  [[1046.5, 0], [1318.5, 0.09], [1568, 0.18], [2093, 0.27]].forEach(([freq, at], i) => {
-    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-    osc.type = i === 3 ? "sine" : "triangle";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, t0 + at);
-    gain.gain.exponentialRampToValueAtTime(0.22, t0 + at + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + (i === 3 ? 0.6 : 0.28));
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(t0 + at); osc.stop(t0 + at + 0.65);
-  });
+  const t = audioCtx.currentTime + 0.02 + at, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, t + dur);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + dur + 0.05);
+}
+// A right answer: a rising run of notes, a semitone higher for every right answer in a row.
+function playChime(combo = 1) {
+  const k = Math.pow(2, Math.min(Math.max(combo, 1) - 1, 7) / 12);
+  [[1046.5, 0], [1318.5, 0.09], [1568, 0.18], [2093, 0.27]].forEach(([f, at], i) => tone(f * k, at, i === 3 ? 0.6 : 0.28, { type: i === 3 ? "sine" : "triangle", vol: 0.22 }));
+}
+// A wrong answer or time running out: a short low braking sound.
+const playBrake = () => tone(230, 0, 0.3, { type: "sawtooth", vol: 0.12, to: 70 });
+const playTick = () => tone(1300, 0, 0.05, { type: "square", vol: 0.06 });
+const playLamp = () => tone(440, 0, 0.14, { type: "square", vol: 0.1 });
+const playGo = () => tone(880, 0, 0.5, { type: "square", vol: 0.1 });
+// A title or a badge: the finish-flag fanfare.
+function playFanfare(at = 0) {
+  [[523.3, 0, 0.16], [659.3, 0.14, 0.16], [784, 0.28, 0.16], [1046.5, 0.42, 0.7], [784, 0.42, 0.7], [1318.5, 0.42, 0.7]].forEach(([f, t, d]) => tone(f, at + t, d, { vol: 0.16 }));
 }
 
 function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="box">${html}</div>`; m.hidden = false; }
@@ -135,26 +148,33 @@ function chapterOptions(selected, allLabel = "كل الأبواب") {
 }
 
 // ---------------------------------------------------------------- shell
-// One set of line icons, drawn in the text colour; ic("flags") gives the <svg> for one.
+// One set of racing line icons, drawn in the text colour; ic("flags") gives the <svg> for one.
 const FLAG = '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/>';
-const GAUGE = '<path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 12l5-5"/><circle cx="12" cy="12" r="1.5"/>';
-const REDO = '<path d="M4 12a8 8 0 0 1 13.5-5.8L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.5 5.8L4 16"/><path d="M4 20v-4h4"/>';
-const CUP = '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4"/><path d="M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4"/><path d="M8.5 20h7"/>';
+const GAUGE = '<path d="M4.2 17a9 9 0 1 1 15.6 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.5"/><path d="M7 20h10"/>';
+const WRENCH = '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>';
+const PODIUM = '<path d="M9 21V9h6v12"/><path d="M9 14H3v7h18V11h-6"/><path d="M12 3v3"/>';
 const ICONS = {
-  flags: FLAG, wheel: GAUGE, speedometer: GAUGE, pitstop: REDO, wrench: REDO, trophy: CUP, podium: CUP,
+  flags: FLAG, speedometer: GAUGE, piston: GAUGE, pitstop: WRENCH, wrench: WRENCH, podium: PODIUM,
+  wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.4 10.5h6.5"/><path d="M14.1 10.5h6.5"/><path d="M12 14.2V21"/>',
+  helmet: '<path d="M3 13a9 9 0 0 1 18 0v3a2 2 0 0 1-2 2H8a5 5 0 0 1-5-5z"/><path d="M21 11.5h-7a2 2 0 0 0 0 4h7"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4"/><path d="M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4"/><path d="M8.5 20h7"/>',
+  laurel: '<path d="M7.5 20.5A8.5 8.5 0 0 1 5 6"/><path d="M16.5 20.5A8.5 8.5 0 0 0 19 6"/><path d="M4.6 10.5L2.3 9.6"/><path d="M4.4 14.5l-2.4.6"/><path d="M19.4 10.5l2.3-.9"/><path d="M19.6 14.5l2.4.6"/><path d="M12 7.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"/>',
   finish: '<path d="M5 21V4"/><path d="M5 4h14v9H5"/><path d="M12 4v9"/><path d="M5 8.5h14"/>',
   "pin-flag": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
-  car: '<path d="M3 16v-2l1.5-3.5A2 2 0 0 1 6.4 9h8.2a3 3 0 0 1 2.4 1.2L19 13l2 .6V16h-2"/><path d="M9 16h6"/><path d="M3 16h2"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/>',
-  cone: '<path d="M12 4l8 15H4z"/><path d="M12 10v4"/><path d="M12 16.6v.1"/>',
+  cone: '<path d="M12 4l5.5 14h-11z"/><path d="M4 21h16"/><path d="M9.6 11h4.8"/>',
   grandstand: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',
-  helmet: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
-  laurel: '<path d="M4 8l4 4 4-7 4 7 4-4-2 10H6z"/>',
   lights: '<circle cx="12" cy="13" r="7"/><path d="M12 13V9"/><path d="M10 3h4"/>',
   medal: '<circle cx="12" cy="14" r="5"/><path d="M9 3l3 6 3-6"/>',
-  piston: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  power: '<path d="M12 4v8"/><path d="M7.5 7a7 7 0 1 0 9 0"/>',
   track: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/>',
+  // One circuit outline per chapter, so each chapter has a track of its own.
+  track1: '<rect x="3" y="7" width="18" height="10" rx="5"/><path d="M12 5.5v3"/>',
+  track2: '<path d="M5 6h9a5 5 0 0 1 0 10h-2v2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 4.5v3"/>',
+  track3: '<path d="M4 8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3h-3l-2 3h5a2 2 0 0 1 0 4H7a3 3 0 0 1-3-3z"/><path d="M12 3.5v3"/>',
+  track4: '<path d="M4 18L9 5a2 2 0 0 1 3.6-.3L20 16a2 2 0 0 1-1.7 3H5.5A1.5 1.5 0 0 1 4 18z"/><path d="M12 17.5v3"/>',
   clipboard: '<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 11h6"/><path d="M9 15h4"/>',
 };
+const chapterTrack = (id) => "track" + ((Math.max(0, state.me.chapters.findIndex((c) => c.id === id)) % 4) + 1);
 const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || FLAG}</svg>`;
 const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
 const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
@@ -264,7 +284,7 @@ async function viewHome() {
     <div class="card"><h3>${ic("track")}حلبات الأبواب</h3>${me.chapters.map((c) => {
       const p = c.total ? Math.round(100 * c.correct / c.total) : 0;
       return `<div class="chapter">
-        <div class="row"><span class="grow">${esc(c.name)}</span><b>${num(p)}٪</b></div>
+        <div class="row">${ic(chapterTrack(c.id), "sm")}<span class="grow">${esc(c.name)}</span><b>${num(p)}٪</b></div>
         ${track(p)}
         <div class="row wrap"><span class="muted grow">${num(c.correct)} من ${num(c.total)} سؤال${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
         <button class="btn small ghost" data-go="play" data-chapter="${c.id}">${c.correct || c.mistakes ? "يلا نكمل حل" : "ابدأ حل"}</button></div></div>`;
@@ -301,7 +321,7 @@ const shortLesson = (lesson) => { const cut = lesson.indexOf(": "); return cut >
 function chapterPick(action, c, on, more = "") {
   const cut = c.name.indexOf(": ");
   const label = cut > 0 ? `<b>${esc(c.name.slice(0, cut))}</b><small>${esc(c.name.slice(cut + 2))}</small>` : `<b>${esc(c.name)}</b>`;
-  return pick(action, c.id, label, on, more);
+  return pick(action, c.id, ic(chapterTrack(c.id)) + label, on, more);
 }
 
 function drawPlayPicks() {
@@ -323,7 +343,7 @@ function drawStart() {
   const box = $("#start-box");
   if (!box) return;
   const me = state.me;
-  box.innerHTML = !state.startOpen ? `<button class="btn big block" data-action="openStart">ابدأ</button>`
+  box.innerHTML = !state.startOpen ? `<button class="btn engine" data-action="openStart" title="ابدأ الحل">${ic("power")}<span>ابدأ</span></button>`
     : `<div class="picks two"><button class="btn big" data-action="startPractice">ابدأ عادي</button>
         <div class="timed-col"><button class="btn big line" data-action="startTimed">${ic("lights")}ابدأ بوقت</button>
           <p class="note">لو بدأت بوقت: ${num(me.timed_seconds)} ثانية لكل سؤال، والإجابة الصح بـ ${num(me.timed_points)} نقطة بدل نقطة.</p></div></div>`;
@@ -364,6 +384,7 @@ async function loadQuestion() {
   p.question = data.question;
   p.result = null; p.expired = false; p.auto = false;
   if (p.question) p.seen.push(p.question.id);
+  p.shownAt = Date.now(); p.ticked = 0;
   if (p.question && p.timed) { p.endsAt = Date.now() + state.me.timed_seconds * 1000; questionTick = setInterval(tickQuestion, 250); }
   drawPractice();
 }
@@ -378,7 +399,8 @@ function tickQuestion() {
   const left = Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000));
   if (el) { el.innerHTML = lightsBody(left); el.classList.toggle("low", left <= 5); }
   // An answer already on its way to the server is judged there, not cut off here.
-  if (left <= 0 && !p.busy) { p.expired = true; p.log.push("out"); stopPlayTimers(); drawPractice(); }
+  if (left > 0 && left <= 5 && left !== p.ticked) { p.ticked = left; playTick(); }
+  if (left <= 0 && !p.busy) { p.expired = true; p.log.push("out"); playBrake(); stopPlayTimers(); drawPractice(); }
 }
 // Stops the automatic move to the next question, e.g. when the student wants to read or report.
 // The clock of a timed question, as the five lamps over a starting grid: they go out one by one.
@@ -386,6 +408,22 @@ const LAMPS = 5;
 function lightsBody(left) {
   const lit = Math.ceil(LAMPS * left / state.me.timed_seconds);
   return Array.from({ length: LAMPS }, (_, k) => `<i class="${k < lit ? "on" : ""}"></i>`).join("") + `<b>${num(left)}</b>`;
+}
+// "Start with time" opens like a race start: five red lamps come on one by one, then all go out and the first question appears.
+let gridTimer = null;
+function gridStart(go) {
+  const m = $("#modal");
+  m.innerHTML = `<div class="grid-start"><div class="grid-lamps">${"<i></i>".repeat(LAMPS)}</div><p>استعد… أول ما اللمبات تطفي ابدأ</p></div>`;
+  m.hidden = false;
+  let k = 0;
+  clearTimeout(gridTimer);
+  const step = () => {
+    const lamps = m.querySelectorAll(".grid-lamps i");
+    if (m.hidden || !lamps.length) return;   // closed by a tap outside: the start is called off
+    if (k < LAMPS) { lamps[k].classList.add("on"); playLamp(); k += 1; gridTimer = setTimeout(step, k < LAMPS ? 550 : 900); }
+    else { closeModal(); playGo(); go(); }
+  };
+  step();
 }
 function holdAuto() {
   const p = state.play;
@@ -428,7 +466,8 @@ function drawPractice() {
     const points = r.points > 1 ? ` <span class="chip gold">+${num(r.points)} نقطة</span>` : "";
     // A wrong answer needs no headline: the mark sits beside the line that explains it.
     const why = r.explanation ? fmt(r.explanation) : (r.correct ? "" : "الإجابة الصح متعلّمة بالأخضر.");
-    const body = r.correct ? `<h3>✅ إجابة صحيحة${points}</h3>${why ? `<p>${why}</p>` : ""}`
+    const fast = p.fastNow ? `<p class="fast-note">${ic("lights", "sm")}أسرع إجابة ليك في الجولة: ${num(Math.round(p.bestMs / 100) / 10)} ثانية</p>` : "";
+    const body = r.correct ? `<h3>✅ إجابة صحيحة${points}</h3>${fast}${why ? `<p>${why}</p>` : ""}`
       : `<p class="why">${p.chosen >= 0 ? `<b class="x" aria-label="إجابة غلط">✕</b>` : ""}<span>${why}</span></p>`;
     feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}">${body}${eqLines(r.equations)}
       ${r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("")}</div>
@@ -646,7 +685,7 @@ const ACTIONS = {
   shareSend: () => shareSend().catch(fail),
   openStart: () => { state.startOpen = true; drawStart(); },
   startPractice: () => startPlay("new"),
-  startTimed: () => startPlay("new", null, true),
+  startTimed: () => { unlockSound(); gridStart(() => startPlay("new", null, true)); },
   holdAuto,
   startMistakes: () => {
     const { picked } = mistakeScope();
@@ -660,14 +699,21 @@ const ACTIONS = {
     if (!p || p.result || p.busy) return;
     if (p.expired) return;
     p.busy = true; p.chosen = Number(el.dataset.k);
+    const took = Date.now() - p.shownAt;
     unlockSound();
     try {
       const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen, timed: p.timed });
       if (state.play !== p) return;
       stopPlayTimers();
-      p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo; p.log.push(r.correct ? "ok" : "no");
-      if (r.counted) playChime();
-      r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind)).forEach((ev) => toast(ev.text, "gold"));
+      p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo;
+      // In a timed run the quickest right answer so far is the purple one, like a fastest lap.
+      p.fastNow = Boolean(p.timed && r.correct && (!p.bestMs || took < p.bestMs));
+      if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
+      p.log.push(p.fastNow ? "fast" : r.correct ? "ok" : "no");
+      if (r.correct) playChime(r.combo); else playBrake();
+      const shown = r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind));
+      shown.forEach((ev) => toast(ev.text, "gold"));
+      if (shown.some((ev) => ev.kind !== "goal")) playFanfare(0.75);
       // A right answer moves on by itself after a short wait; a wrong one waits for the student to read why.
       if (r.correct) {
         p.auto = true;
@@ -696,7 +742,7 @@ const ACTIONS = {
     const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
     const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
     localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
-      base: p.base + p.done, timed: p.timed, log: p.log.slice(-10), label, why, until: why === "tomorrow" ? next.getTime() : null }));
+      base: p.base + p.done, timed: p.timed, log: p.log.slice(-10), bestMs: p.bestMs, label, why, until: why === "tomorrow" ? next.getTime() : null }));
     closeModal(); stopPlayTimers(); state.play = null;
     toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
     go("play");
@@ -739,7 +785,7 @@ function startPlay(source, saved = null, timed = false) {
   }
   stopPlayTimers();
   state.play = { source, chapterId, topics, total, base, timed, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null,
-    busy: false, expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [] };
+    busy: false, expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [], bestMs: (saved && saved.bestMs) || 0, fastNow: false };
   state.view = source === "mistakes" ? "mistakes" : "play";
   drawShell(); window.scrollTo(0, 0);
   loadQuestion().catch(fail);

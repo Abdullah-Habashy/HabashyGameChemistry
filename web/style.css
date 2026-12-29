@@ -65,6 +65,18 @@ p { margin: 0 0 8px; }
 .btn.big { padding: 14px 20px; font-size: 19px; } .btn.big .ic { width: 34px; height: 34px; }
 .btn.ghost { background: transparent; color: var(--ink); box-shadow: none; border: 1.5px solid var(--edge); }
 .btn.ghost:not(:disabled):active { box-shadow: none; background: var(--raise); }
+/* The one Start control looks like an engine start button. */
+.btn.engine { width: 108px; height: 108px; border-radius: 50%; padding: 0; margin: 10px auto 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 19px;
+  box-shadow: 0 0 0 7px rgba(198,255,61,.16), 0 0 0 15px rgba(198,255,61,.07), var(--glow); animation: engine 2.2s ease-in-out infinite; }
+.btn.engine .ic { width: 34px; height: 34px; color: inherit; }
+@keyframes engine { 50% { box-shadow: 0 0 0 10px rgba(198,255,61,.2), 0 0 0 22px rgba(198,255,61,.05), var(--glow); } }
+/* The race start before a timed run. */
+.grid-start { text-align: center; } .grid-start p { color: var(--muted); margin-top: 18px; font-size: 16px; }
+.grid-lamps { display: flex; gap: 12px; justify-content: center; direction: ltr; background: #05081a; border: 1px solid var(--edge); border-radius: 18px; padding: 16px 18px; }
+.grid-lamps i { width: 38px; height: 38px; border-radius: 50%; background: #1a2148; box-shadow: inset 0 0 0 2px #0b1026; }
+.grid-lamps i.on { background: var(--bad); box-shadow: 0 0 22px var(--bad), inset 0 0 0 2px #ff9db8; }
+.pick > .ic { display: block; margin: 0 auto 4px; width: 26px; height: 26px; color: inherit; }
+@media (prefers-reduced-motion: reduce) { .btn.engine { animation: none; } }
 .btn.line { background: transparent; color: var(--cyan); box-shadow: inset 0 0 0 1.5px var(--cyan); }
 .picks.two .btn { white-space: nowrap; padding-inline: 8px; }
 .picks.two { align-items: start; } .timed-col .btn { width: 100%; } .timed-col .note { font-size: 13px; line-height: 1.6; margin: 8px 2px 0; }
@@ -217,6 +229,8 @@ th { color: var(--muted); font-weight: 500; }
 .sectors { display: flex; gap: 4px; margin: -4px 2px 10px; }
 .sectors i { flex: 1; height: 6px; border-radius: 9px; background: var(--raise); }
 .sectors i.ok { background: var(--ok); box-shadow: 0 0 8px rgba(198,255,61,.6); } .sectors i.no { background: var(--bad); } .sectors i.out { background: #56619a; } .sectors i.now { background: #fff; }
+.sectors i.fast { background: #b46cff; box-shadow: 0 0 8px rgba(180,108,255,.75); }
+.fast-note { color: #c79bff; font-weight: 600; display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; } .fast-note .ic { color: inherit; }
 .sectors + .progress { margin-top: 0; height: 4px; }
 .opt.unsure { text-align: center; color: var(--muted); border-style: dashed; background: none; font-weight: 500; }
 .feedback .why { display: flex; gap: 10px; align-items: flex-start; margin: 0; }
