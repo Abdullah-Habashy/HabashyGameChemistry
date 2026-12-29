@@ -99,6 +99,18 @@ def test_wrong_again_resets_notebook_progress(conn):
     assert game.notebook(conn, uid, None)[0]["nb_correct_days"] == 0
 
 
+def test_wrong_repeat_within_two_days_leaves_the_bank_alone(conn):
+    uid = make_user(conn, 1)
+    q = questions(conn, 1)[0]
+    game.answer(conn, uid, q["id"], q["correct"], now=T0)           # first time: right, nothing in the bank
+    again = game.answer(conn, uid, q["id"], wrong_choice(q), now=T0 + 3600)
+    assert any(e["kind"] == "quiet" for e in again["events"])
+    assert game.notebook(conn, uid, None) == []                      # a quick wrong repeat adds nothing
+    later = game.answer(conn, uid, q["id"], wrong_choice(q), now=T0 + 2 * DAY)
+    assert not any(e["kind"] == "quiet" for e in later["events"])
+    assert len(game.notebook(conn, uid, None)) == 1                  # after 48 hours it counts again
+
+
 def test_combo_uses_first_attempts(conn):
     uid = make_user(conn, 1)
     qs = questions(conn, 1)

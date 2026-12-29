@@ -62,7 +62,6 @@ body[data-scene="home"] #scene::before { background-image: url(/static/img/track
 .hero.driver .hero-top { margin-bottom: 6px; } .hero.driver .hero-streak { padding: 4px 9px; } .hero.driver .hero-streak .ic { width: 22px; height: 22px; }
 .hero.driver > *:not(.driver-fig) { position: relative; }
 @keyframes breathe { from { transform: scale(1) rotate(-.5deg); } to { transform: scale(1.035, 1.045) rotate(.5deg); } }
-@media (prefers-reduced-motion: reduce) { #scene::before, .driver-fig img { animation: none; } }
 #app { max-width: 760px; margin: 0 auto; padding: 16px; }
 #nav {
   position: fixed; bottom: 0; right: 0; left: 0; z-index: 20; background: var(--bg); border-top: 1px solid var(--line);
@@ -125,9 +124,7 @@ body.landing #scene { animation: settle .5s cubic-bezier(.16,.84,.3,1); }
 .car b { display: block; margin-top: 6px; font-size: 16px; } .car small { color: var(--muted); font-size: 12px; }
 .car.locked { border-color: var(--edge); box-shadow: none; }
 .row-car { width: 40px; height: 25px; object-fit: cover; border-radius: 6px; vertical-align: middle; border: 1px solid var(--gold); margin-inline-start: 4px; }
-@media (prefers-reduced-motion: reduce) { body.launching #app, #app.arrive, body.launching #scene, body.landing #scene { animation: none; } body.launching::after, body.landing::after { display: none; } }
 .pick > .ic { display: block; margin: 0 auto 4px; width: 26px; height: 26px; color: inherit; }
-@media (prefers-reduced-motion: reduce) { .btn.engine { animation: none; } }
 .btn.line { background: transparent; color: var(--cyan); box-shadow: inset 0 0 0 1.5px var(--cyan); }
 .picks.two .btn { white-space: nowrap; padding-inline: 8px; }
 .picks.two { align-items: start; } .timed-col .btn { width: 100%; } .timed-col .note { font-size: 13px; line-height: 1.6; margin: 8px 2px 0; }
@@ -266,7 +263,6 @@ th { color: var(--muted); font-weight: 500; }
 /* The rule of the mistakes page shows big for a moment, then settles to its normal size. */
 .note.pop { animation: notepop 1.6s ease-out; }
 @keyframes notepop { 0%, 45% { font-size: 22px; font-weight: 700; color: var(--ink); } 100% { font-size: 15px; font-weight: 400; color: var(--muted); } }
-@media (prefers-reduced-motion: reduce) { .note.pop { animation: none; } }
 
 /* Solving: timer of a timed question, the plain mark of a wrong answer, and the next bar with its short wait. */
 .start-row .picks { margin: 0; } .start-row .note { margin: 8px 0 0; }

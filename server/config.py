@@ -20,6 +20,8 @@ ACCURACY_MIN = int(os.environ.get("HG_ACCURACY_MIN", "20"))
 TITLE_MIN = int(os.environ.get("HG_TITLE_MIN", "5"))
 # Correct answers on different days needed to clear a question from the mistakes notebook.
 NOTEBOOK_CLEAR_DAYS = 2
+# For this many hours after a student's first answer to a question, a wrong repeat adds nothing to the mistakes bank.
+NOTEBOOK_QUIET_HOURS = int(os.environ.get("HG_NOTEBOOK_QUIET_HOURS", "48"))
 
 # "Start with a timer": seconds allowed per question, and what a correct answer is worth there.
 TIMED_SECONDS = int(os.environ.get("HG_TIMED_SECONDS", "15"))

@@ -134,6 +134,10 @@ def _notify(conn, user_id: int, kind: str, text: str, now: int) -> None:
     )
 
 
+def _AR(n: int) -> str:
+    return str(n).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+
+
 def _days_text(streak: int) -> str:
     """The run of days said the way a person would say it, in Arabic digits."""
     n = str(streak).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
@@ -276,6 +280,15 @@ def _apply_answer(conn, user: sqlite3.Row, question: sqlite3.Row, choice: int, m
                 "kind": "review",
                 "text": "إجابة صحيحة، لكنها مراجعة لأنك غلطت في السؤال ده النهارده. حله صح بكرة عشان يتحسب.",
             })
+    elif now - conn.execute(
+        "SELECT MIN(ts) AS ts FROM attempts WHERE user_id=? AND question_id=?", (uid, qid)
+    ).fetchone()["ts"] < config.NOTEBOOK_QUIET_HOURS * 3600:
+        # Solving the same question again soon after the first time changes nothing in the mistakes bank.
+        events.append({
+            "kind": "quiet",
+            "text": f"الغلطة دي مش هتتسجل في أخطائك: إعادة حل السؤال قبل {_AR(config.NOTEBOOK_QUIET_HOURS)} ساعة "
+                    "من أول مرة حليته مش بتغيّر بنك الأخطاء.",
+        })
     else:
         conn.execute(
             "UPDATE user_question SET last_wrong_day=?, in_notebook=1, nb_correct_days=0, "

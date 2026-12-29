@@ -574,6 +574,7 @@ function drawMistakes(pop) {
   }).join("");
   app.innerHTML = `<div class="card"><h2>${ic("pitstop")}أخطائي</h2>
     <p class="note ${pop ? "pop" : ""}">السؤال بيخرج من أخطائك لما تحله صح في يومين مختلفين. الإجابة الصح في نفس يوم الغلط بتتحسب مراجعة بس.</p>
+    <p class="note">لو عدت حل سؤال قبل ${num(48)} ساعة من أول مرة حليته، الغلط فيه مش بيتسجل هنا. بنك أخطائك بيتبني من أول محاولة.</p>
     ${state.mList.length ? `<div class="picks four">${state.me.chapters.map((c) =>
       chapterPick("toggleMChapter", c, state.mChapters.has(c.id), has.has(c.id) ? "" : "disabled")).join("")}</div>${lessonPicks}
     <button class="btn big block" data-action="startMistakes" ${picked.length ? "" : "disabled"}>${ic("wrench")}ذاكر أخطائي (${num(picked.length)})</button>` : ""}</div>
