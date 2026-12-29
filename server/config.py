@@ -1,0 +1,47 @@
+"""Tunable settings. Every value can be overridden with an environment variable."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.environ.get("HG_DATA_DIR", ROOT / "data"))
+DB_PATH = Path(os.environ.get("HG_DB_PATH", DATA_DIR / "game.db"))
+SEED_PATH = ROOT / "server" / "seed_questions.json"
+WEB_DIR = ROOT / "web"
+
+HOST = os.environ.get("HG_HOST", "127.0.0.1")
+PORT = int(os.environ.get("HG_PORT", "8770"))
+TIMEZONE = os.environ.get("HG_TIMEZONE", "Africa/Cairo")
+
+# Answers a student must submit in one day for the day to count in the streak.
+DAILY_GOAL = int(os.environ.get("HG_DAILY_GOAL", "10"))
+# First attempts needed before a student appears on the accuracy board.
+ACCURACY_MIN = int(os.environ.get("HG_ACCURACY_MIN", "20"))
+# Correct answers in a chapter needed before a student can hold its title.
+TITLE_MIN = int(os.environ.get("HG_TITLE_MIN", "5"))
+# Correct answers on different days needed to clear a question from the mistakes notebook.
+NOTEBOOK_CLEAR_DAYS = 2
+
+EXAM_SECONDS_PER_QUESTION = int(os.environ.get("HG_EXAM_SECONDS", "60"))
+EXAM_GRACE_SECONDS = 20
+EXAM_SIZES = (10, 20, 30)
+
+SESSION_DAYS = 30
+BOARD_SIZE = 50
+BOARD_CACHE_SECONDS = 20
+# Set HG_SECURE_COOKIE=1 when the app is served over HTTPS.
+SECURE_COOKIE = os.environ.get("HG_SECURE_COOKIE", "0") == "1"
+
+STREAK_MILESTONES = {
+    3: "شعلة 3 أيام",
+    7: "أسبوع كامل",
+    14: "أسبوعين متواصلين",
+    30: "شهر كامل",
+    60: "60 يوم بلا انقطاع",
+    100: "أسطورة 100 يوم",
+}
+COMBO_MILESTONES = {
+    5: "5 إجابات صحيحة متتالية",
+    10: "10 إجابات صحيحة متتالية",
+    25: "25 إجابة صحيحة متتالية",
+    50: "50 إجابة صحيحة متتالية",
+}

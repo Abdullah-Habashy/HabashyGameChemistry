@@ -1,0 +1,372 @@
+"""Answering questions: scoring, mistakes notebook, combo, daily streak and chapter titles.
+
+Scoring rules
+- A question adds to the leaderboards once: the first time the student solves it correctly.
+- A correct answer given on the same day as a wrong answer to the same question is review only;
+  it counts (for the leaderboards and for the notebook) from the next day on.
+- A missed question leaves the notebook after correct answers on NOTEBOOK_CLEAR_DAYS different days.
+- Accuracy and the combo use first attempts only.
+"""
+import json
+import random
+import sqlite3
+from datetime import timedelta
+
+from . import config
+from .timeutil import day_key, now_ts, period_keys, today
+
+
+class GameError(Exception):
+    """A problem the student can act on; the message is shown to them as is."""
+
+
+def public_question(row: sqlite3.Row, chapter_name: str | None = None) -> dict:
+    """The question as the student sees it: options shuffled, no answer key."""
+    options = [{"k": i, "text": text} for i, text in enumerate(json.loads(row["options"]))]
+    random.shuffle(options)
+    return {
+        "id": row["id"],
+        "chapter_id": row["chapter_id"],
+        "chapter": chapter_name,
+        "lesson": row["lesson"],
+        "text": row["text"],
+        "options": options,
+    }
+
+
+def _chapter_names(conn: sqlite3.Connection) -> dict[int, str]:
+    return {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM chapters")}
+
+
+def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclude: list[int]) -> dict | None:
+    params: list = [user_id]
+    chapter_sql = ""
+    if chapter_id:
+        chapter_sql = " AND q.chapter_id = ?"
+    exclude = [int(x) for x in exclude][:200]
+    exclude_sql = f" AND q.id NOT IN ({','.join('?' * len(exclude))})" if exclude else ""
+    if source == "mistakes":
+        sql = (
+            "SELECT q.* FROM user_question uq JOIN questions q ON q.id = uq.question_id "
+            "WHERE uq.user_id = ? AND uq.in_notebook = 1 AND q.active = 1"
+            f"{chapter_sql}{exclude_sql} ORDER BY RANDOM() LIMIT 1"
+        )
+    else:
+        sql = (
+            "SELECT q.* FROM questions q LEFT JOIN user_question uq "
+            "ON uq.question_id = q.id AND uq.user_id = ? "
+            f"WHERE q.active = 1 AND uq.question_id IS NULL{chapter_sql}{exclude_sql} "
+            "ORDER BY RANDOM() LIMIT 1"
+        )
+    if chapter_id:
+        params.append(chapter_id)
+    params.extend(exclude)
+    row = conn.execute(sql, params).fetchone()
+    if row is None:
+        return None
+    return public_question(row, _chapter_names(conn).get(row["chapter_id"]))
+
+
+def current_streak(user: sqlite3.Row, now: int | None = None) -> int:
+    """The streak is alive while the daily goal was met today or yesterday."""
+    if not user["last_goal_day"]:
+        return 0
+    d = today(now)
+    if user["last_goal_day"] in (day_key(d), day_key(d - timedelta(days=1))):
+        return user["streak"]
+    return 0
+
+
+def _notify(conn, user_id: int, kind: str, text: str, now: int) -> None:
+    conn.execute(
+        "INSERT INTO notifications(user_id, kind, text, ts) VALUES(?,?,?,?)", (user_id, kind, text, now)
+    )
+
+
+def _award_badge(conn, user_id: int, code: str, label: str, now: int, events: list) -> None:
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO badges(user_id, code, label, ts) VALUES(?,?,?,?)", (user_id, code, label, now)
+    )
+    if cur.rowcount:
+        _notify(conn, user_id, "badge", f"حصلت على وسام: {label}", now)
+        events.append({"kind": "badge", "text": f"وسام جديد: {label}"})
+
+
+def _bump_counts(conn, user_id: int, now: int) -> None:
+    for ptype, pkey in period_keys(today(now)).items():
+        conn.execute(
+            "INSERT INTO counts(user_id, ptype, pkey, correct, updated_ts) VALUES(?,?,?,1,?) "
+            "ON CONFLICT(user_id, ptype, pkey) DO UPDATE SET correct = correct + 1, updated_ts = excluded.updated_ts",
+            (user_id, ptype, pkey, now),
+        )
+
+
+def _check_title(conn, user: sqlite3.Row, chapter_id: int, now: int, events: list) -> None:
+    mine = conn.execute(
+        "SELECT correct FROM user_chapter WHERE user_id=? AND chapter_id=?", (user["id"], chapter_id)
+    ).fetchone()["correct"]
+    if mine < config.TITLE_MIN:
+        return
+    chapter = conn.execute("SELECT name, title FROM chapters WHERE id=?", (chapter_id,)).fetchone()
+    holder = conn.execute("SELECT user_id FROM titles WHERE chapter_id=?", (chapter_id,)).fetchone()
+    if holder is not None:
+        if holder["user_id"] == user["id"]:
+            return
+        theirs = conn.execute(
+            "SELECT correct FROM user_chapter WHERE user_id=? AND chapter_id=?", (holder["user_id"], chapter_id)
+        ).fetchone()
+        if theirs is not None and theirs["correct"] >= mine:
+            return
+        _notify(
+            conn, holder["user_id"], "title_lost",
+            f"{user['name']} خطف منك لقب «{chapter['title']}» بـ {mine} إجابة صحيحة في {chapter['name']}. "
+            "حل أسئلة أكتر في الباب عشان ترجّعه!",
+            now,
+        )
+    conn.execute(
+        "INSERT INTO titles(chapter_id, user_id, since_ts) VALUES(?,?,?) "
+        "ON CONFLICT(chapter_id) DO UPDATE SET user_id=excluded.user_id, since_ts=excluded.since_ts",
+        (chapter_id, user["id"], now),
+    )
+    _notify(conn, user["id"], "title_won", f"مبروك! بقيت «{chapter['title']}»", now)
+    events.append({"kind": "title", "text": f"مبروك! بقيت «{chapter['title']}»", "chapter_id": chapter_id})
+
+
+def _record_activity(conn, user: sqlite3.Row, now: int, events: list) -> None:
+    d = today(now)
+    day = day_key(d)
+    conn.execute(
+        "INSERT INTO day_activity(user_id, day, answers) VALUES(?,?,1) "
+        "ON CONFLICT(user_id, day) DO UPDATE SET answers = answers + 1",
+        (user["id"], day),
+    )
+    answers = conn.execute(
+        "SELECT answers FROM day_activity WHERE user_id=? AND day=?", (user["id"], day)
+    ).fetchone()["answers"]
+    if answers != config.DAILY_GOAL:
+        return
+    continues = user["last_goal_day"] == day_key(d - timedelta(days=1))
+    streak = user["streak"] + 1 if continues else 1
+    conn.execute(
+        "UPDATE users SET streak=?, best_streak=MAX(best_streak, ?), last_goal_day=? WHERE id=?",
+        (streak, streak, day, user["id"]),
+    )
+    events.append({"kind": "goal", "text": f"حققت هدف اليوم! سلسلتك دلوقتي {streak} يوم"})
+    if streak in config.STREAK_MILESTONES:
+        _award_badge(conn, user["id"], f"streak{streak}", config.STREAK_MILESTONES[streak], now, events)
+
+
+def _apply_answer(conn, user: sqlite3.Row, question: sqlite3.Row, choice: int, mode: str, now: int) -> dict:
+    """Record one answer. The caller holds the write transaction."""
+    day = day_key(today(now))
+    uid, qid, chapter_id = user["id"], question["id"], question["chapter_id"]
+    is_correct = int(choice == question["correct"])
+    events: list[dict] = []
+    counted = False
+    uq = conn.execute("SELECT * FROM user_question WHERE user_id=? AND question_id=?", (uid, qid)).fetchone()
+    is_first = uq is None
+    combo = user["combo"]
+
+    conn.execute(
+        "INSERT OR IGNORE INTO user_chapter(user_id, chapter_id, updated_ts) VALUES(?,?,?)", (uid, chapter_id, now)
+    )
+    if is_first:
+        conn.execute(
+            "INSERT INTO user_question(user_id, question_id, first_is_correct, solved, last_wrong_day, "
+            "in_notebook, nb_added_ts) VALUES(?,?,?,?,?,?,?)",
+            (uid, qid, is_correct, is_correct, None if is_correct else day, 0 if is_correct else 1,
+             None if is_correct else now),
+        )
+        combo = combo + 1 if is_correct else 0
+        conn.execute(
+            "UPDATE users SET first_attempts = first_attempts + 1, first_correct = first_correct + ?, combo = ?, "
+            "best_combo_ts = CASE WHEN ? > best_combo THEN ? ELSE best_combo_ts END, "
+            "best_combo = MAX(best_combo, ?) WHERE id = ?",
+            (is_correct, combo, combo, now, combo, uid),
+        )
+        conn.execute(
+            "UPDATE user_chapter SET attempted = attempted + 1 WHERE user_id=? AND chapter_id=?", (uid, chapter_id)
+        )
+        counted = bool(is_correct)
+        if not is_correct:
+            events.append({"kind": "notebook", "text": "السؤال اتضاف لدفتر أخطائك"})
+        elif combo in config.COMBO_MILESTONES:
+            _award_badge(conn, uid, f"combo{combo}", config.COMBO_MILESTONES[combo], now, events)
+    elif is_correct:
+        if uq["last_wrong_day"] is None or day > uq["last_wrong_day"]:
+            if not uq["solved"]:
+                conn.execute("UPDATE user_question SET solved=1 WHERE user_id=? AND question_id=?", (uid, qid))
+                counted = True
+            if uq["in_notebook"] and uq["nb_last_correct_day"] != day:
+                days = uq["nb_correct_days"] + 1
+                cleared = days >= config.NOTEBOOK_CLEAR_DAYS
+                conn.execute(
+                    "UPDATE user_question SET nb_correct_days=?, nb_last_correct_day=?, in_notebook=? "
+                    "WHERE user_id=? AND question_id=?",
+                    (days, day, 0 if cleared else 1, uid, qid),
+                )
+                if cleared:
+                    events.append({"kind": "cleared", "text": "السؤال خرج من دفتر أخطائك. أتقنته!"})
+                else:
+                    left = config.NOTEBOOK_CLEAR_DAYS - days
+                    events.append({"kind": "notebook", "text": f"فاضل تحله صح في {left} يوم تاني ويخرج من الدفتر"})
+        else:
+            events.append({
+                "kind": "review",
+                "text": "إجابة صحيحة، لكنها مراجعة لأنك غلطت في السؤال ده النهارده. حله صح بكرة عشان يتحسب.",
+            })
+    else:
+        conn.execute(
+            "UPDATE user_question SET last_wrong_day=?, in_notebook=1, nb_correct_days=0, "
+            "nb_last_correct_day=NULL, nb_added_ts=COALESCE(nb_added_ts, ?) WHERE user_id=? AND question_id=?",
+            (day, now, uid, qid),
+        )
+        if not uq["in_notebook"]:
+            events.append({"kind": "notebook", "text": "السؤال اتضاف لدفتر أخطائك"})
+
+    conn.execute(
+        "INSERT INTO attempts(user_id, question_id, chosen, is_correct, is_first, mode, ts, day) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (uid, qid, choice, is_correct, int(is_first), mode, now, day),
+    )
+    if counted:
+        _bump_counts(conn, uid, now)
+        conn.execute(
+            "UPDATE user_chapter SET correct = correct + 1, updated_ts = ? WHERE user_id=? AND chapter_id=?",
+            (now, uid, chapter_id),
+        )
+        _check_title(conn, user, chapter_id, now, events)
+    _record_activity(conn, user, now, events)
+    return {
+        "question_id": qid,
+        "correct": bool(is_correct),
+        "correct_choice": question["correct"],
+        "explanation": question["explanation"],
+        "counted": counted,
+        "first_attempt": is_first,
+        "combo": combo,
+        "events": events,
+    }
+
+
+def _load_question(conn, question_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM questions WHERE id=? AND active=1", (question_id,)).fetchone()
+    if row is None:
+        raise GameError(f"السؤال رقم {question_id} غير موجود أو تم إيقافه. اضغط «السؤال التالي».")
+    return row
+
+
+def _check_choice(question: sqlite3.Row, choice) -> int:
+    count = len(json.loads(question["options"]))
+    if not isinstance(choice, int) or isinstance(choice, bool) or not 0 <= choice < count:
+        raise GameError(f"الاختيار المرسل للسؤال رقم {question['id']} غير صالح. اختر إجابة من الاختيارات المعروضة.")
+    return choice
+
+
+def answer(conn, user_id: int, question_id: int, choice, now: int | None = None) -> dict:
+    now = now or now_ts()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        question = _load_question(conn, question_id)
+        result = _apply_answer(conn, user, question, _check_choice(question, choice), "practice", now)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return result
+
+
+def start_exam(conn, user_id: int, chapter_id: int | None, size: int, now: int | None = None) -> dict:
+    now = now or now_ts()
+    if size not in config.EXAM_SIZES:
+        raise GameError(f"عدد أسئلة الامتحان لازم يكون واحدًا من: {', '.join(map(str, config.EXAM_SIZES))}.")
+    chapter_sql = " AND q.chapter_id = ?" if chapter_id else ""
+    params = [user_id] + ([chapter_id] if chapter_id else []) + [size]
+    # New questions first, then ones already answered, so a small bank still fills an exam.
+    rows = conn.execute(
+        "SELECT q.* FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "
+        f"WHERE q.active = 1{chapter_sql} ORDER BY (uq.question_id IS NOT NULL), RANDOM() LIMIT ?",
+        params,
+    ).fetchall()
+    if not rows:
+        raise GameError("مفيش أسئلة متاحة في الباب المختار. اختر بابًا آخر أو «كل الأبواب».")
+    random.shuffle(rows)
+    duration = len(rows) * config.EXAM_SECONDS_PER_QUESTION
+    cur = conn.execute(
+        "INSERT INTO exams(user_id, question_ids, started_ts, deadline_ts) VALUES(?,?,?,?)",
+        (user_id, json.dumps([r["id"] for r in rows]), now, now + duration),
+    )
+    names = _chapter_names(conn)
+    return {
+        "exam_id": cur.lastrowid,
+        "seconds": duration,
+        "questions": [public_question(r, names.get(r["chapter_id"])) for r in rows],
+    }
+
+
+def submit_exam(conn, user_id: int, exam_id: int, answers: dict, now: int | None = None) -> dict:
+    now = now or now_ts()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        exam = conn.execute("SELECT * FROM exams WHERE id=? AND user_id=?", (exam_id, user_id)).fetchone()
+        if exam is None:
+            raise GameError(f"الامتحان رقم {exam_id} غير موجود في حسابك. ابدأ امتحانًا جديدًا.")
+        if exam["submitted_ts"] is not None:
+            raise GameError("الامتحان ده اتسلّم قبل كده، ومينفعش يتسلّم مرتين.")
+        late = now - exam["deadline_ts"]
+        if late > config.EXAM_GRACE_SECONDS:
+            conn.execute("UPDATE exams SET submitted_ts=?, score=0 WHERE id=?", (now, exam_id))
+            conn.execute("COMMIT")
+            raise GameError(f"وقت الامتحان انتهى من {late} ثانية، فلم تُحتسب إجاباته. ابدأ امتحانًا جديدًا.")
+        user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        names = _chapter_names(conn)
+        items, events, score = [], [], 0
+        for qid in json.loads(exam["question_ids"]):
+            question = conn.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
+            item = {
+                "id": qid,
+                "text": question["text"],
+                "chapter": names.get(question["chapter_id"]),
+                "options": json.loads(question["options"]),
+                "chosen": None,
+            }
+            choice = answers.get(str(qid))
+            if choice is None:
+                # Unanswered questions stay new: the answer key is not revealed for them.
+                item.update(answered=False, correct=False)
+            else:
+                result = _apply_answer(conn, user, question, _check_choice(question, choice), "exam", now)
+                # Later answers in this exam must see the combo and streak this one produced.
+                user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+                score += int(result["correct"])
+                events.extend(e for e in result["events"] if e["kind"] in ("badge", "title", "goal", "cleared"))
+                item.update(
+                    answered=True, chosen=choice, correct=result["correct"],
+                    correct_choice=result["correct_choice"], explanation=result["explanation"],
+                    counted=result["counted"],
+                )
+            items.append(item)
+        conn.execute("UPDATE exams SET submitted_ts=?, score=? WHERE id=?", (now, score, exam_id))
+        conn.execute("COMMIT")
+    except GameError:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return {"score": score, "total": len(items), "items": items, "events": events}
+
+
+def notebook(conn, user_id: int, chapter_id: int | None) -> list[dict]:
+    chapter_sql = " AND q.chapter_id = ?" if chapter_id else ""
+    params = [user_id] + ([chapter_id] if chapter_id else [])
+    rows = conn.execute(
+        "SELECT q.id, q.text, q.lesson, c.name AS chapter, uq.nb_correct_days, uq.last_wrong_day "
+        "FROM user_question uq JOIN questions q ON q.id = uq.question_id JOIN chapters c ON c.id = q.chapter_id "
+        f"WHERE uq.user_id = ? AND uq.in_notebook = 1 AND q.active = 1{chapter_sql} "
+        "ORDER BY uq.last_wrong_day DESC, q.id LIMIT 300",
+        params,
+    ).fetchall()
+    return [dict(r) | {"needed": config.NOTEBOOK_CLEAR_DAYS} for r in rows]

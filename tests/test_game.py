@@ -1,0 +1,242 @@
+"""End-to-end checks of the scoring rules and the HTTP API on a temporary database."""
+import os
+import tempfile
+from pathlib import Path
+
+_TMP = tempfile.mkdtemp(prefix="hg-test-")
+os.environ["HG_DB_PATH"] = str(Path(_TMP) / "test.db")
+os.environ["HG_DAILY_GOAL"] = "3"
+os.environ["HG_ACCURACY_MIN"] = "4"
+os.environ["HG_TITLE_MIN"] = "2"
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from server import auth, boards, config, db, game  # noqa: E402
+from server.main import app  # noqa: E402
+
+DAY = 86400
+T0 = 1_800_000_000  # a fixed moment; tests move forward in whole days from here
+
+
+@pytest.fixture()
+def conn():
+    if config.DB_PATH.exists():
+        for suffix in ("", "-wal", "-shm"):
+            Path(str(config.DB_PATH) + suffix).unlink(missing_ok=True)
+    db.init_db()
+    boards.clear_cache()
+    c = db.connect()
+    yield c
+    c.close()
+
+
+def make_user(conn, n, role="student"):
+    return auth.create_user(conn, f"طالب رقم{n}", f"0100000{n:04d}", "secret1", role=role)
+
+
+def questions(conn, chapter_id):
+    return conn.execute("SELECT * FROM questions WHERE chapter_id=? ORDER BY id", (chapter_id,)).fetchall()
+
+
+def wrong_choice(q):
+    return (q["correct"] + 1) % 4
+
+
+def count(conn, uid, ptype="a"):
+    row = conn.execute("SELECT SUM(correct) AS n FROM counts WHERE user_id=? AND ptype=?", (uid, ptype)).fetchone()
+    return row["n"] or 0
+
+
+def test_seed_is_loaded_and_valid(conn):
+    assert conn.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 5
+    assert conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 60
+
+
+def test_question_counts_once(conn):
+    uid = make_user(conn, 1)
+    q = questions(conn, 1)[0]
+    first = game.answer(conn, uid, q["id"], q["correct"], now=T0)
+    assert first["correct"] and first["counted"] and first["first_attempt"]
+    again = game.answer(conn, uid, q["id"], q["correct"], now=T0 + 60)
+    assert again["correct"] and not again["counted"]
+    assert count(conn, uid) == 1
+
+
+def test_mistake_flow_and_notebook_exit(conn):
+    uid = make_user(conn, 1)
+    q = questions(conn, 1)[0]
+    miss = game.answer(conn, uid, q["id"], wrong_choice(q), now=T0)
+    assert not miss["correct"] and miss["correct_choice"] == q["correct"]
+    assert len(game.notebook(conn, uid, None)) == 1
+
+    same_day = game.answer(conn, uid, q["id"], q["correct"], now=T0 + 600)
+    assert same_day["correct"] and not same_day["counted"]
+    assert any(e["kind"] == "review" for e in same_day["events"])
+    assert count(conn, uid) == 0
+
+    day2 = game.answer(conn, uid, q["id"], q["correct"], now=T0 + DAY)
+    assert day2["counted"] and count(conn, uid) == 1
+    assert len(game.notebook(conn, uid, None)) == 1  # one correct day so far
+
+    day2_again = game.answer(conn, uid, q["id"], q["correct"], now=T0 + DAY + 60)
+    assert not day2_again["counted"]
+    assert len(game.notebook(conn, uid, None)) == 1  # the same day does not count twice
+
+    day3 = game.answer(conn, uid, q["id"], q["correct"], now=T0 + 2 * DAY)
+    assert any(e["kind"] == "cleared" for e in day3["events"])
+    assert game.notebook(conn, uid, None) == []
+    assert count(conn, uid) == 1
+
+
+def test_wrong_again_resets_notebook_progress(conn):
+    uid = make_user(conn, 1)
+    q = questions(conn, 1)[0]
+    game.answer(conn, uid, q["id"], wrong_choice(q), now=T0)
+    game.answer(conn, uid, q["id"], q["correct"], now=T0 + DAY)
+    game.answer(conn, uid, q["id"], wrong_choice(q), now=T0 + 2 * DAY)
+    assert game.notebook(conn, uid, None)[0]["nb_correct_days"] == 0
+
+
+def test_combo_uses_first_attempts(conn):
+    uid = make_user(conn, 1)
+    qs = questions(conn, 1)
+    for i in range(5):
+        result = game.answer(conn, uid, qs[i]["id"], qs[i]["correct"], now=T0 + i)
+    assert result["combo"] == 5
+    assert any(e["kind"] == "badge" for e in result["events"])
+    game.answer(conn, uid, qs[0]["id"], wrong_choice(qs[0]), now=T0 + 10)  # review answer: combo untouched
+    assert conn.execute("SELECT combo FROM users WHERE id=?", (uid,)).fetchone()["combo"] == 5
+    broke = game.answer(conn, uid, qs[5]["id"], wrong_choice(qs[5]), now=T0 + 20)
+    assert broke["combo"] == 0
+    assert conn.execute("SELECT best_combo FROM users WHERE id=?", (uid,)).fetchone()["best_combo"] == 5
+
+
+def test_daily_streak_and_badge(conn):
+    uid = make_user(conn, 1)
+    qs = questions(conn, 1) + questions(conn, 2)
+    used = 0
+    for day in range(3):
+        for _ in range(config.DAILY_GOAL):
+            result = game.answer(conn, uid, qs[used]["id"], qs[used]["correct"], now=T0 + day * DAY + used)
+            used += 1
+        user = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        assert game.current_streak(user, T0 + day * DAY + 100) == day + 1
+    assert any(e["kind"] == "badge" for e in result["events"])  # 3-day milestone
+    assert game.current_streak(user, T0 + 3 * DAY) == 3  # still alive the next day
+    assert game.current_streak(user, T0 + 4 * DAY) == 0  # a missed day breaks it
+    game.answer(conn, uid, qs[used]["id"], qs[used]["correct"], now=T0 + 5 * DAY)
+    game.answer(conn, uid, qs[used + 1]["id"], qs[used + 1]["correct"], now=T0 + 5 * DAY + 1)
+    game.answer(conn, uid, qs[used + 2]["id"], qs[used + 2]["correct"], now=T0 + 5 * DAY + 2)
+    user = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    assert user["streak"] == 1 and user["best_streak"] == 3
+
+
+def test_title_is_taken_and_old_holder_notified(conn):
+    a, b = make_user(conn, 1), make_user(conn, 2)
+    qs = questions(conn, 5)
+    game.answer(conn, a, qs[0]["id"], qs[0]["correct"], now=T0)
+    assert conn.execute("SELECT * FROM titles").fetchone() is None  # below TITLE_MIN
+    won = game.answer(conn, a, qs[1]["id"], qs[1]["correct"], now=T0 + 1)
+    assert any(e["kind"] == "title" for e in won["events"])
+    for i in range(2):
+        game.answer(conn, b, qs[i]["id"], qs[i]["correct"], now=T0 + 10 + i)
+    assert conn.execute("SELECT user_id FROM titles WHERE chapter_id=5").fetchone()["user_id"] == a  # a tie keeps it
+    game.answer(conn, b, qs[2]["id"], qs[2]["correct"], now=T0 + 20)
+    assert conn.execute("SELECT user_id FROM titles WHERE chapter_id=5").fetchone()["user_id"] == b
+    lost = conn.execute("SELECT text FROM notifications WHERE user_id=? AND kind='title_lost'", (a,)).fetchone()
+    assert lost is not None and "ملك العضوية" in lost["text"]
+    row = next(t for t in boards.titles_board(conn, a) if t["chapter_id"] == 5)
+    assert row["holder"]["user_id"] == b and row["need"] == 2
+
+
+def test_boards_rank_and_tiebreak(conn, monkeypatch):
+    a, b, c = make_user(conn, 1), make_user(conn, 2), make_user(conn, 3)
+    qs = questions(conn, 3)
+    monkeypatch.setattr("server.timeutil.time.time", lambda: float(T0 + 500))  # freeze "today" for board keys
+    for i in range(3):
+        game.answer(conn, a, qs[i]["id"], qs[i]["correct"], now=T0 + i)
+    for i in range(2):
+        game.answer(conn, b, qs[i]["id"], qs[i]["correct"], now=T0 + 100 + i)
+    for i in range(2):
+        game.answer(conn, c, qs[i]["id"], qs[i]["correct"], now=T0 + 200 + i)
+    board = boards.period_board(conn, "d", c)
+    assert [r["user_id"] for r in board["rows"]] == [a, b, c]  # b reached 2 before c
+    assert board["me"]["rank"] == 3 and board["me"]["above"]["need"] == 1
+    assert boards.period_board(conn, "d", a)["me"] == {"rank": 1, "correct": 3}
+    assert boards.period_board(conn, "w", b)["me"]["above"]["need"] == 2
+
+
+def test_exam_scoring_and_unanswered(conn):
+    uid = make_user(conn, 1)
+    exam = game.start_exam(conn, uid, 4, 10, now=T0)
+    assert len(exam["questions"]) == 10 and exam["seconds"] == 600
+    assert "correct" not in exam["questions"][0]
+    key = {q["id"]: q["correct"] for q in questions(conn, 4)}
+    ids = [q["id"] for q in exam["questions"]]
+    answers = {str(ids[0]): key[ids[0]], str(ids[1]): (key[ids[1]] + 1) % 4}
+    result = game.submit_exam(conn, uid, exam["exam_id"], answers, now=T0 + 100)
+    assert result["score"] == 1 and result["total"] == 10
+    blank = next(i for i in result["items"] if i["id"] == ids[2])
+    assert blank["answered"] is False and "correct_choice" not in blank
+    assert count(conn, uid) == 1
+    with pytest.raises(game.GameError):
+        game.submit_exam(conn, uid, exam["exam_id"], answers, now=T0 + 120)
+    late = game.start_exam(conn, uid, 4, 10, now=T0)
+    with pytest.raises(game.GameError, match="انتهى"):
+        game.submit_exam(conn, uid, late["exam_id"], {}, now=T0 + 600 + config.EXAM_GRACE_SECONDS + 5)
+
+
+def test_next_question_skips_answered(conn):
+    uid = make_user(conn, 1)
+    qs = questions(conn, 2)
+    for q in qs[:-1]:
+        game.answer(conn, uid, q["id"], q["correct"], now=T0)
+    nxt = game.next_question(conn, uid, 2, "new", [])
+    assert nxt["id"] == qs[-1]["id"] and sorted(o["k"] for o in nxt["options"]) == [0, 1, 2, 3]
+    game.answer(conn, uid, qs[-1]["id"], wrong_choice(qs[-1]), now=T0)
+    assert game.next_question(conn, uid, 2, "new", []) is None
+    assert game.next_question(conn, uid, 2, "mistakes", [])["id"] == qs[-1]["id"]
+    assert game.next_question(conn, uid, 2, "mistakes", [qs[-1]["id"]]) is None
+
+
+def test_http_api_roundtrip(conn):
+    make_user(conn, 99, role="teacher")
+    with TestClient(app) as client:
+        assert client.get("/api/me").status_code == 401
+        bad = client.post("/api/register", json={"name": "علي", "phone": "123", "password": "x"})
+        assert bad.status_code == 400 and "اسمك" in bad.json()["detail"]
+        assert client.post("/api/register", json={"name": "علي حسن", "phone": "01012345678", "password": "secret1"}).status_code == 200
+        dup = client.post("/api/register", json={"name": "علي حسن", "phone": "01012345678", "password": "secret1"})
+        assert dup.status_code == 400 and "مسجّل" in dup.json()["detail"]
+
+        q = client.post("/api/question/next", json={"chapter_id": 1, "source": "new"}).json()["question"]
+        assert "correct" not in q
+        real = conn.execute("SELECT correct FROM questions WHERE id=?", (q["id"],)).fetchone()["correct"]
+        res = client.post("/api/answer", json={"question_id": q["id"], "choice": real}).json()
+        assert res["correct"] and res["counted"] and res["today_answers"] == 1
+        assert client.post("/api/answer", json={"question_id": q["id"], "choice": 9}).status_code == 400
+
+        me = client.get("/api/me").json()
+        assert me["solved"] == 1 and me["rank_today"]["rank"] == 1 and len(me["chapters"]) == 5
+        for path in ("period/d", "period/w", "period/m", "period/a", "accuracy", "combo", "titles", "hall"):
+            assert client.get(f"/api/board/{path}").status_code == 200, path
+        assert client.get("/api/board/period/d").json()["rows"][0]["name"] == "علي حسن"
+        assert client.get("/api/board/hall").json()["current"]["day"]["name"] == "علي حسن"
+        assert client.post("/api/report", json={"question_id": q["id"], "note": "الإجابة غلط"}).status_code == 200
+        assert client.get("/api/teacher/overview").status_code == 403
+        assert client.get("/api/mistakes").json() == []
+        assert client.get("/").status_code == 200
+
+        client.post("/api/logout", json={})
+        assert client.post("/api/login", json={"phone": "01012345678", "password": "wrong"}).status_code == 400
+        assert client.post("/api/login", json={"phone": "01000000099", "password": "secret1"}).status_code == 200
+        overview = client.get("/api/teacher/overview").json()
+        assert overview["students"] == 1 and overview["open_reports"] == 1
+        reports = client.get("/api/teacher/reports").json()
+        assert reports[0]["note"] == "الإجابة غلط"
+        assert client.post(f"/api/teacher/reports/{reports[0]['id']}", json={"disable_question": True}).status_code == 200
+        assert conn.execute("SELECT active FROM questions WHERE id=?", (q["id"],)).fetchone()["active"] == 0
+        assert client.get("/api/teacher/hardest").status_code == 200
+        assert client.get("/api/teacher/streaks").status_code == 200
+        assert client.post("/api/answer", json={"question_id": q["id"], "choice": 0}).status_code == 403

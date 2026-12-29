@@ -1,0 +1,295 @@
+"""Leaderboards, chapter titles, the hall of champions and the teacher report."""
+import json
+import threading
+import time
+from datetime import timedelta
+
+from . import config
+from .game import current_streak
+from .timeutil import day_key, month_key, period_keys, previous_months, today, week_key, week_start
+
+_cache: dict = {}
+_cache_lock = threading.Lock()
+
+
+def _cached(key, seconds: float, build):
+    now = time.time()
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit and now - hit[0] < seconds:
+            return hit[1]
+    value = build()
+    with _cache_lock:
+        _cache[key] = (now, value)
+    return value
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.clear()
+
+
+_ORDER = "c.correct DESC, c.updated_ts ASC, c.user_id ASC"
+
+
+def _top(conn, ptype: str, pkey: str, limit: int) -> list[dict]:
+    rows = conn.execute(
+        "SELECT u.id, u.name, u.streak, u.last_goal_day, c.correct FROM counts c JOIN users u ON u.id = c.user_id "
+        f"WHERE c.ptype=? AND c.pkey=? AND u.role='student' ORDER BY {_ORDER} LIMIT ?",
+        (ptype, pkey, limit),
+    ).fetchall()
+    return [
+        {"rank": i + 1, "user_id": r["id"], "name": r["name"], "correct": r["correct"], "streak": current_streak(r)}
+        for i, r in enumerate(rows)
+    ]
+
+
+def period_board(conn, ptype: str, user_id: int) -> dict:
+    if ptype not in ("d", "w", "m", "a"):
+        raise ValueError(f"unknown board period: {ptype!r}")
+    pkey = period_keys(today())[ptype]
+    rows = _cached(("top", ptype, pkey), config.BOARD_CACHE_SECONDS, lambda: _top(conn, ptype, pkey, config.BOARD_SIZE))
+    return {"period": ptype, "rows": rows, "me": my_rank(conn, ptype, pkey, user_id)}
+
+
+def my_rank(conn, ptype: str, pkey: str, user_id: int) -> dict:
+    mine = conn.execute(
+        "SELECT correct, updated_ts FROM counts WHERE user_id=? AND ptype=? AND pkey=?", (user_id, ptype, pkey)
+    ).fetchone()
+    if mine is None:
+        last = conn.execute(
+            "SELECT COUNT(*) AS n FROM counts c JOIN users u ON u.id=c.user_id "
+            "WHERE c.ptype=? AND c.pkey=? AND u.role='student'",
+            (ptype, pkey),
+        ).fetchone()["n"]
+        return {"rank": None, "correct": 0, "players": last}
+    ahead_sql = (
+        "c.ptype=? AND c.pkey=? AND u.role='student' AND (c.correct > ? OR (c.correct = ? AND "
+        "(c.updated_ts < ? OR (c.updated_ts = ? AND c.user_id < ?))))"
+    )
+    args = (ptype, pkey, mine["correct"], mine["correct"], mine["updated_ts"], mine["updated_ts"], user_id)
+    ahead = conn.execute(
+        f"SELECT COUNT(*) AS n FROM counts c JOIN users u ON u.id=c.user_id WHERE {ahead_sql}", args
+    ).fetchone()["n"]
+    result = {"rank": ahead + 1, "correct": mine["correct"]}
+    if ahead:
+        above = conn.execute(
+            f"SELECT u.name, c.correct FROM counts c JOIN users u ON u.id=c.user_id WHERE {ahead_sql} "
+            "ORDER BY c.correct ASC, c.updated_ts DESC, c.user_id DESC LIMIT 1",
+            args,
+        ).fetchone()
+        result["above"] = {"name": above["name"], "need": above["correct"] - mine["correct"] + 1}
+    return result
+
+
+def accuracy_board(conn, user_id: int) -> dict:
+    def build():
+        rows = conn.execute(
+            "SELECT id, name, first_attempts, first_correct FROM users WHERE role='student' AND first_attempts >= ? "
+            "ORDER BY first_correct * 1.0 / first_attempts DESC, first_attempts DESC, id ASC LIMIT ?",
+            (config.ACCURACY_MIN, config.BOARD_SIZE),
+        ).fetchall()
+        return [
+            {"rank": i + 1, "user_id": r["id"], "name": r["name"], "attempts": r["first_attempts"],
+             "percent": round(100 * r["first_correct"] / r["first_attempts"], 1)}
+            for i, r in enumerate(rows)
+        ]
+
+    me = conn.execute("SELECT first_attempts, first_correct FROM users WHERE id=?", (user_id,)).fetchone()
+    mine: dict = {"attempts": me["first_attempts"], "min": config.ACCURACY_MIN, "rank": None, "percent": None}
+    if me["first_attempts"]:
+        mine["percent"] = round(100 * me["first_correct"] / me["first_attempts"], 1)
+    if me["first_attempts"] >= config.ACCURACY_MIN:
+        ratio = me["first_correct"] / me["first_attempts"]
+        mine["rank"] = 1 + conn.execute(
+            "SELECT COUNT(*) AS n FROM users WHERE role='student' AND first_attempts >= ? AND id != ? AND "
+            "(first_correct * 1.0 / first_attempts > ? OR (first_correct * 1.0 / first_attempts = ? AND "
+            "(first_attempts > ? OR (first_attempts = ? AND id < ?))))",
+            (config.ACCURACY_MIN, user_id, ratio, ratio, me["first_attempts"], me["first_attempts"], user_id),
+        ).fetchone()["n"]
+    return {"rows": _cached(("accuracy",), config.BOARD_CACHE_SECONDS, build), "me": mine}
+
+
+def combo_board(conn, user_id: int) -> dict:
+    def build():
+        rows = conn.execute(
+            "SELECT id, name, best_combo FROM users WHERE role='student' AND best_combo > 0 "
+            "ORDER BY best_combo DESC, best_combo_ts ASC, id ASC LIMIT ?",
+            (config.BOARD_SIZE,),
+        ).fetchall()
+        return [{"rank": i + 1, "user_id": r["id"], "name": r["name"], "best": r["best_combo"]} for i, r in enumerate(rows)]
+
+    me = conn.execute("SELECT combo, best_combo FROM users WHERE id=?", (user_id,)).fetchone()
+    return {"rows": _cached(("combo",), config.BOARD_CACHE_SECONDS, build),
+            "me": {"combo": me["combo"], "best": me["best_combo"]}}
+
+
+def titles_board(conn, user_id: int) -> list[dict]:
+    result = []
+    for ch in conn.execute("SELECT * FROM chapters ORDER BY sort, id").fetchall():
+        holder = conn.execute(
+            "SELECT u.id, u.name, t.since_ts, uc.correct FROM titles t JOIN users u ON u.id = t.user_id "
+            "JOIN user_chapter uc ON uc.user_id = t.user_id AND uc.chapter_id = t.chapter_id WHERE t.chapter_id=?",
+            (ch["id"],),
+        ).fetchone()
+        mine = conn.execute(
+            "SELECT correct FROM user_chapter WHERE user_id=? AND chapter_id=?", (user_id, ch["id"])
+        ).fetchone()
+        my_correct = mine["correct"] if mine else 0
+        item = {"chapter_id": ch["id"], "chapter": ch["name"], "title": ch["title"], "holder": None,
+                "my_correct": my_correct, "min": config.TITLE_MIN}
+        if holder:
+            item["holder"] = {"user_id": holder["id"], "name": holder["name"], "correct": holder["correct"],
+                              "since_ts": holder["since_ts"], "is_me": holder["id"] == user_id}
+            item["need"] = 0 if holder["id"] == user_id else holder["correct"] - my_correct + 1
+        else:
+            item["need"] = max(config.TITLE_MIN - my_correct, 0)
+        result.append(item)
+    return result
+
+
+def hall(conn) -> dict:
+    def winner(ptype, pkey):
+        rows = _top(conn, ptype, pkey, 1)
+        return rows[0] if rows else None
+
+    def build():
+        d = today()
+        days = [day_key(d - timedelta(days=i)) for i in range(1, 8)]
+        weeks = [week_key(week_start(d) - timedelta(days=7 * i)) for i in range(1, 5)]
+        months = previous_months(d, 6)
+        out = {}
+        for name, ptype, keys in (("days", "d", days), ("weeks", "w", weeks), ("months", "m", months)):
+            out[name] = []
+            for key in keys:
+                top = winner(ptype, key)
+                if top:
+                    out[name].append({"key": key, "name": top["name"], "user_id": top["user_id"], "correct": top["correct"]})
+        out["current"] = {
+            "day": winner("d", day_key(d)), "week": winner("w", week_key(d)), "month": winner("m", month_key(d)),
+        }
+        return out
+
+    return _cached(("hall", day_key(today())), 60, build)
+
+
+def profile(conn, user) -> dict:
+    uid = user["id"]
+    d = today()
+    keys = period_keys(d)
+    today_answers = conn.execute(
+        "SELECT answers FROM day_activity WHERE user_id=? AND day=?", (uid, keys["d"])
+    ).fetchone()
+    solved = conn.execute("SELECT correct FROM counts WHERE user_id=? AND ptype='a' AND pkey='all'", (uid,)).fetchone()
+    chapters = conn.execute(
+        "SELECT c.id, c.name, c.title, "
+        "(SELECT COUNT(*) FROM questions q WHERE q.chapter_id = c.id AND q.active = 1) AS total, "
+        "COALESCE(uc.correct, 0) AS correct, COALESCE(uc.attempted, 0) AS attempted, "
+        "(SELECT COUNT(*) FROM user_question uq JOIN questions q ON q.id = uq.question_id "
+        " WHERE uq.user_id = ? AND uq.in_notebook = 1 AND q.chapter_id = c.id AND q.active = 1) AS mistakes, "
+        "(t.user_id = ?) AS holds_title "
+        "FROM chapters c LEFT JOIN user_chapter uc ON uc.chapter_id = c.id AND uc.user_id = ? "
+        "LEFT JOIN titles t ON t.chapter_id = c.id ORDER BY c.sort, c.id",
+        (uid, uid, uid),
+    ).fetchall()
+    return {
+        "id": uid,
+        "name": user["name"],
+        "role": user["role"],
+        "today_answers": today_answers["answers"] if today_answers else 0,
+        "daily_goal": config.DAILY_GOAL,
+        "streak": current_streak(user),
+        "best_streak": user["best_streak"],
+        "goal_met_today": user["last_goal_day"] == keys["d"],
+        "combo": user["combo"],
+        "best_combo": user["best_combo"],
+        "solved": solved["correct"] if solved else 0,
+        "first_attempts": user["first_attempts"],
+        "accuracy": round(100 * user["first_correct"] / user["first_attempts"], 1) if user["first_attempts"] else None,
+        "mistakes": sum(c["mistakes"] for c in chapters),
+        "chapters": [dict(c) | {"holds_title": bool(c["holds_title"])} for c in chapters],
+        "badges": [dict(b) for b in conn.execute(
+            "SELECT code, label, ts FROM badges WHERE user_id=? ORDER BY ts DESC", (uid,))],
+        "unread": conn.execute(
+            "SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND is_read=0", (uid,)).fetchone()["n"],
+        "rank_today": my_rank(conn, "d", keys["d"], uid),
+        "rank_week": my_rank(conn, "w", keys["w"], uid),
+        "exam_sizes": list(config.EXAM_SIZES),
+        "next_streak_badge": next((m for m in sorted(config.STREAK_MILESTONES) if m > current_streak(user)), None),
+    }
+
+
+# ---------------------------------------------------------------- teacher report
+
+def teacher_overview(conn) -> dict:
+    day = day_key(today())
+    one = lambda sql, *a: conn.execute(sql, a).fetchone()[0]  # noqa: E731
+    chapters = conn.execute(
+        "SELECT c.id, c.name, "
+        "(SELECT COUNT(*) FROM questions q WHERE q.chapter_id=c.id AND q.active=1) AS questions, "
+        "COUNT(a.id) AS attempts, COALESCE(SUM(a.is_correct), 0) AS correct "
+        "FROM chapters c LEFT JOIN questions q ON q.chapter_id = c.id "
+        "LEFT JOIN attempts a ON a.question_id = q.id AND a.is_first = 1 "
+        "GROUP BY c.id ORDER BY c.sort, c.id"
+    ).fetchall()
+    return {
+        "students": one("SELECT COUNT(*) FROM users WHERE role='student'"),
+        "active_today": one("SELECT COUNT(*) FROM day_activity WHERE day=?", day),
+        "answers_today": one("SELECT COALESCE(SUM(answers), 0) FROM day_activity WHERE day=?", day),
+        "goal_today": one("SELECT COUNT(*) FROM users WHERE last_goal_day=?", day),
+        "questions": one("SELECT COUNT(*) FROM questions WHERE active=1"),
+        "attempts": one("SELECT COUNT(*) FROM attempts"),
+        "open_reports": one("SELECT COUNT(*) FROM reports WHERE status='open'"),
+        "chapters": [
+            dict(c) | {"percent": round(100 * c["correct"] / c["attempts"], 1) if c["attempts"] else None}
+            for c in chapters
+        ],
+    }
+
+
+def teacher_hardest(conn, chapter_id: int | None, min_attempts: int = 5, limit: int = 30) -> list[dict]:
+    chapter_sql = " AND q.chapter_id = ?" if chapter_id else ""
+    params = ([chapter_id] if chapter_id else []) + [min_attempts, limit]
+    rows = conn.execute(
+        "SELECT q.id, q.text, q.lesson, q.options, q.correct, c.name AS chapter, COUNT(*) AS attempts, "
+        "SUM(a.is_correct) AS right FROM attempts a JOIN questions q ON q.id = a.question_id "
+        f"JOIN chapters c ON c.id = q.chapter_id WHERE a.is_first = 1 AND q.active = 1{chapter_sql} "
+        "GROUP BY q.id HAVING COUNT(*) >= ? ORDER BY SUM(a.is_correct) * 1.0 / COUNT(*) ASC, COUNT(*) DESC LIMIT ?",
+        params,
+    ).fetchall()
+    result = []
+    for r in rows:
+        options = json.loads(r["options"])
+        wrong = conn.execute(
+            "SELECT chosen, COUNT(*) AS n FROM attempts WHERE question_id=? AND is_first=1 AND is_correct=0 "
+            "GROUP BY chosen ORDER BY n DESC LIMIT 1",
+            (r["id"],),
+        ).fetchone()
+        result.append({
+            "id": r["id"], "text": r["text"], "lesson": r["lesson"], "chapter": r["chapter"],
+            "attempts": r["attempts"], "wrong_percent": round(100 * (1 - r["right"] / r["attempts"]), 1),
+            "correct_option": options[r["correct"]],
+            "common_wrong": {"text": options[wrong["chosen"]], "count": wrong["n"]}
+            if wrong and wrong["chosen"] < len(options) else None,
+        })
+    return result
+
+
+def teacher_reports(conn) -> list[dict]:
+    rows = conn.execute(
+        "SELECT r.id, r.note, r.ts, r.question_id, u.name AS student, q.text, q.options, q.correct, q.active, "
+        "c.name AS chapter FROM reports r JOIN users u ON u.id = r.user_id JOIN questions q ON q.id = r.question_id "
+        "JOIN chapters c ON c.id = q.chapter_id WHERE r.status='open' ORDER BY r.id DESC LIMIT 200"
+    ).fetchall()
+    return [dict(r) | {"options": json.loads(r["options"])} for r in rows]
+
+
+def teacher_streaks(conn, minimum: int = 3) -> list[dict]:
+    d = today()
+    alive = (day_key(d), day_key(d - timedelta(days=1)))
+    rows = conn.execute(
+        "SELECT name, phone, streak, best_streak, last_goal_day FROM users WHERE role='student' "
+        "AND streak >= ? AND last_goal_day IN (?, ?) ORDER BY streak DESC, id LIMIT 200",
+        (minimum, *alive),
+    ).fetchall()
+    return [dict(r) for r in rows]
