@@ -299,6 +299,7 @@ async function submitExam(auto) {
 }
 function drawExamResult(res) {
   const pct = Math.round(100 * res.score / res.total);
+  window.scrollTo(0, 0);
   app.innerHTML = `<div class="card hero" style="text-align:center"><h2>نتيجتك ${num(res.score)} من ${num(res.total)}</h2><p>${num(pct)}٪</p></div>
     ${res.events.map((ev) => `<div class="event" style="margin-bottom:8px">${esc(ev.text)}</div>`).join("")}
     ${res.items.map((it, i) => `<div class="card"><span class="chip ${!it.answered ? "" : it.correct ? "ok" : "bad"}">سؤال ${num(i + 1)} · ${!it.answered ? "بدون إجابة" : it.correct ? "صح" : "غلط"}</span>
