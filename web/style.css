@@ -34,8 +34,7 @@ p { margin: 0 0 8px; }
 }
 #topbar::after { content: ""; position: absolute; right: 0; left: 0; bottom: 0; height: 6px; background: var(--chequer); background-size: 6px 6px; }
 #topbar[hidden], #nav[hidden] { display: none; }
-.brand { font-family: var(--display); font-weight: 800; font-size: 19px; display: flex; align-items: center; gap: 8px; font-style: italic; }
-.top-actions { display: flex; gap: 6px; }
+.brand { font-family: var(--display); font-weight: 800; font-size: 19px; display: flex; align-items: center; gap: 8px; font-style: italic; background: none; border: 0; color: inherit; padding: 0; }
 .icon-btn { position: relative; background: rgba(255,255,255,.12); border: 0; border-radius: 12px; width: 40px; height: 40px; color: #fff; font-size: 17px; }
 #bell-count { position: absolute; top: -4px; left: -4px; background: var(--bad); color: #fff; border-radius: 10px; font-size: 11px; padding: 0 6px; line-height: 18px; }
 
@@ -229,3 +228,11 @@ th { color: var(--muted); font-weight: 600; }
 @keyframes ring-drain { to { stroke-dashoffset: 94.3; } }
 .pause-btn { background: none; border: 1.5px solid var(--line); border-radius: 99px; color: var(--muted); font: inherit; font-size: 13px; padding: 4px 12px; }
 .opt.unsure { border-inline-start-width: 2px; }
+
+/* Header: name, today's rank, bell. */
+#topbar { gap: 8px; }
+.top-rank { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.12); border: 0; border-radius: 99px; color: #fff; font: inherit; font-size: 13px; padding: 6px 12px; white-space: nowrap; }
+.top-rank[hidden] { display: none; }
+.top-rank .ic.sm { width: 20px; height: 20px; margin: 0; }
+.top-rank b { font-family: var(--display); font-size: 18px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.account-row { margin-top: 18px; gap: 10px; }

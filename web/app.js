@@ -101,7 +101,11 @@ const fail = (e) => toast(e.message, "bad");
 // ---------------------------------------------------------------- sound
 let audioCtx = null;
 let soundOn = localStorage.getItem("hg_sound") !== "off";
-function drawSoundButton() { const b = $("#sound-btn"); if (b) { b.textContent = soundOn ? "🔊" : "🔇"; b.title = soundOn ? "إيقاف الصوت" : "تشغيل الصوت"; } }
+const soundLabel = () => (soundOn ? "🔊 الصوت شغال" : "🔇 الصوت مقفول");
+function drawSoundButton() { const b = $("#sound-btn"); if (b) b.textContent = soundLabel(); }
+// Rarely needed, so they live at the end of the page and not in the header.
+const accountRow = () => `<div class="row account-row"><button class="btn small ghost grow" id="sound-btn" data-action="toggleSound">${soundLabel()}</button>
+  <button class="btn small ghost grow" data-action="logout">⏻ خروج</button></div>`;
 // Browsers only allow sound after a tap, so the audio context is prepared inside the tap itself.
 function unlockSound() {
   if (!soundOn) return;
@@ -144,7 +148,11 @@ const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخط�
 const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "podium", "الشرف"]];
 
 function drawShell() {
-  $("#topbar").hidden = false;
+  // While solving, the header steps aside: only the question stays on screen.
+  $("#topbar").hidden = Boolean(state.play);
+  const rank = $("#top-rank"), today = state.me.role === "student" && state.me.rank_today.rank;
+  rank.hidden = !today;
+  if (today) rank.innerHTML = `${ic("podium", "sm")}<b>${num(today)}</b>النهاردة`;
   const nav = $("#nav");
   nav.hidden = false;
   const items = state.me.role === "teacher" ? TEACHER_NAV : STUDENT_NAV;
@@ -160,6 +168,7 @@ async function refreshMe() { state.me = await api("/api/me"); }
 
 async function go(view) {
   stopPlayTimers();
+  state.play = null;
   state.view = view;
   window.scrollTo(0, 0);
   try {
@@ -253,7 +262,6 @@ async function viewHome() {
       ${track(pct)}
       <p class="muted">${goalText} · ${streakHint}</p>
     </div>
-    <div class="card rank-card"><h3>${ic("podium")}ترتيبك في السباق</h3>${rankLine(me.rank_today, "النهاردة")}${rankLine(me.rank_week, "الأسبوع ده")}</div>
     ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `
       <div class="row" style="margin-top:6px"><span class="chip gold grow">${esc(c.title)}</span>
       <button class="btn small gold" data-action="shareTitle" data-title="${esc(c.title)}" data-chapter="${esc(c.name)}" data-correct="${c.correct}">شارك اللقب</button></div>`).join("")}</div>` : ""}
@@ -261,7 +269,7 @@ async function viewHome() {
     ${numbers}
     <div class="card"><h3>${ic("medal")}الأوسمة</h3>${me.badges.length
       ? `<div class="badges">${me.badges.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>`
-      : `<p class="muted">لسه مفيش أوسمة. حقق هدف اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>`;
+      : `<p class="muted">لسه مفيش أوسمة. حقق هدف اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>${accountRow()}`;
 }
 
 // ---------------------------------------------------------------- choosing what to solve
@@ -507,7 +515,8 @@ async function viewNotifications() {
 
 // ---------------------------------------------------------------- teacher
 const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["streaks", "أبطال الستريك"]];
-async function viewTeacher() {
+async function viewTeacher() { await drawTeacher(); app.insertAdjacentHTML("beforeend", accountRow()); }
+async function drawTeacher() {
   const t = state.teacherTab;
   let body = "";
   if (t === "overview") {
@@ -602,6 +611,8 @@ const ACTIONS = {
   authTab: (el) => showAuth(el.dataset.tab),
   logout: async () => { stopPlayTimers(); state.play = null; await api("/api/logout", {}).catch(() => {}); state.me = null; showAuth(); },
   closeModal,
+  goFirst: () => go(state.me.role === "teacher" ? "teacher" : "play"),
+  openToday: () => { state.board = "d"; go("boards"); },
   toggleSound: () => { soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); } },
   boardTab: (el) => { state.board = el.dataset.tab; viewBoards().catch(fail); },
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
