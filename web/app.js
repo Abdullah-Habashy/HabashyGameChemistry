@@ -276,13 +276,16 @@ function drawTopics() {
   const chapters = state.topicList.filter((c) => !state.chapterId || c.id === state.chapterId);
   let picked = 0, questions = 0;
   for (const c of state.topicList) for (const t of c.topics) if (state.topics.has(topicKey(c.id, t.lesson))) { picked++; questions += t.total; }
-  const list = (c) => c.topics.map((t) => {
+  // Each topic is a tap-to-toggle button; the "أولًا:" style prefix is dropped to keep the buttons short.
+  const list = (c) => `<div class="topic-chips">${c.topics.map((t) => {
     const key = topicKey(c.id, t.lesson);
-    return `<label class="topic"><input type="checkbox" data-topic="${esc(key)}" ${state.topics.has(key) ? "checked" : ""}>
-      <span class="grow">${esc(t.lesson)}</span><small>${num(t.solved)} من ${num(t.total)}</small></label>`;
-  }).join("");
+    const cut = t.lesson.indexOf(": ");
+    const name = cut > 0 && cut < 14 ? t.lesson.slice(cut + 2) : t.lesson;
+    return `<label class="topic" title="${esc(t.lesson)}"><input type="checkbox" data-topic="${esc(key)}" ${state.topics.has(key) ? "checked" : ""}>
+      <span>${esc(name)}<small>${num(t.total)}</small></span></label>`;
+  }).join("")}</div>`;
   box.innerHTML = `<h3>الموضوعات <span class="muted" style="font-weight:400">(اختياري)</span></h3>
-    <p class="muted">${picked ? `مختار ${num(picked)} موضوع · ${num(questions)} سؤال` : "من غير اختيار هتحل من كل موضوعات الباب. علّم على موضوع أو أكتر عشان تحل عليهم بس."}</p>
+    <p class="muted">${picked ? `مختار ${num(picked)} موضوع · ${num(questions)} سؤال` : "من غير اختيار هتحل من كل موضوعات الباب. دوس على موضوع أو أكتر عشان تحل عليهم بس."}</p>
     ${picked ? `<button class="link" data-action="clearTopics">مسح الاختيار</button>` : ""}
     ${chapters.map((c) => `<details class="topics" ${chapters.length === 1 || c.topics.some((t) => state.topics.has(topicKey(c.id, t.lesson))) ? "open" : ""}>
       <summary>${esc(c.name)}</summary>
