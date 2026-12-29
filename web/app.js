@@ -47,6 +47,33 @@ function toast(text, kind = "") {
 }
 const fail = (e) => toast(e.message, "bad");
 
+// ---------------------------------------------------------------- sound
+let audioCtx = null;
+let soundOn = localStorage.getItem("hg_sound") !== "off";
+function drawSoundButton() { const b = $("#sound-btn"); if (b) { b.textContent = soundOn ? "🔊" : "🔇"; b.title = soundOn ? "إيقاف الصوت" : "تشغيل الصوت"; } }
+// Browsers only allow sound after a tap, so the audio context is prepared inside the tap itself.
+function unlockSound() {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch (e) { audioCtx = null; }
+}
+function playChime() {
+  if (!soundOn || !audioCtx) return;
+  const t0 = audioCtx.currentTime + 0.02;
+  [[1046.5, 0], [1318.5, 0.09], [1568, 0.18], [2093, 0.27]].forEach(([freq, at], i) => {
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = i === 3 ? "sine" : "triangle";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t0 + at);
+    gain.gain.exponentialRampToValueAtTime(0.22, t0 + at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + (i === 3 ? 0.6 : 0.28));
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0 + at); osc.stop(t0 + at + 0.65);
+  });
+}
+
 function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="box">${html}</div>`; m.hidden = false; }
 function closeModal() { $("#modal").hidden = true; $("#modal").innerHTML = ""; }
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
@@ -67,6 +94,7 @@ function drawShell() {
   const items = state.me.role === "teacher" ? TEACHER_NAV : STUDENT_NAV;
   nav.innerHTML = items.map(([v, ico, label]) =>
     `<button data-go="${v}" class="${state.view === v ? "on" : ""}"><span class="ico">${ico}</span>${label}</button>`).join("");
+  drawSoundButton();
   const bell = $("#bell-count");
   bell.hidden = !state.me.unread;
   bell.textContent = state.me.unread;
@@ -203,8 +231,9 @@ async function loadQuestion() {
 function drawPractice() {
   const p = state.play, q = p.question;
   const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${p.source === "mistakes" ? "mistakes" : "play"}">→ رجوع</button>
-    <span class="grow muted">${p.source === "mistakes" ? "مراجعة الأخطاء" : "تدريب"} · اتحل ${num(p.done)} · صح ${num(p.right)}</span>
-    <span class="combo">${p.combo > 1 ? `🔥 ${num(p.combo)} متتالية` : ""}</span></div>`;
+    <span class="grow muted">${p.source === "mistakes" ? "مراجعة الأخطاء" : "تدريب"} · اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">🔥 ${num(p.combo)} متتالية</span>` : ""}</span>
+    <span class="counter ${p.justCounted ? "bump" : ""}" title="رصيدك اليوم في لوحة الشرف">🏆 <b>${num(p.score)}</b><small>اليوم</small>${p.justCounted ? `<i class="plus-one">+1</i>` : ""}</span></div>`;
+  p.justCounted = false;
   if (!q) {
     const none = p.done === 0;
     app.innerHTML = header + `<div class="card empty"><h3>${p.source === "mistakes"
@@ -223,7 +252,7 @@ function drawPractice() {
   }).join("");
   let feedback = "";
   if (r) {
-    feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}"><h3>${r.correct ? "✅ إجابة صحيحة" : "❌ إجابة خاطئة"}${r.counted ? " · +1 في لوحة الشرف" : ""}</h3>
+    feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}"><h3>${r.correct ? "✅ إجابة صحيحة" : "❌ إجابة خاطئة"}</h3>
       ${r.explanation ? `<p>${fmt(r.explanation)}</p>` : ""}
       ${r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("")}</div>
       <div class="row"><button class="btn grow" data-action="nextQuestion">السؤال التالي ←</button></div>
@@ -445,6 +474,7 @@ const ACTIONS = {
   authTab: (el) => showAuth(el.dataset.tab),
   logout: async () => { if (state.exam && state.exam.running && !confirm("الامتحان الجاري هيتلغي. تخرج؟")) return; stopExamTimer(); state.exam = null; await api("/api/logout", {}).catch(() => {}); state.me = null; showAuth(); },
   closeModal,
+  toggleSound: () => { soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); } },
   boardTab: (el) => { state.board = el.dataset.tab; viewBoards().catch(fail); },
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
   shareTitle: (el) => shareTitle(el).catch(fail),
@@ -456,9 +486,11 @@ const ACTIONS = {
     const p = state.play;
     if (!p || p.result || p.busy) return;
     p.busy = true; p.chosen = Number(el.dataset.k);
+    unlockSound();
     try {
       const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen });
       p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo;
+      if (r.counted) { p.score += 1; p.justCounted = true; playChime(); }
       r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind)).forEach((ev) => toast(ev.text, "gold"));
     } catch (e) { fail(e); }
     p.busy = false;
@@ -495,7 +527,8 @@ const ACTIONS = {
 };
 
 function startPlay(source) {
-  state.play = { source, chapterId: state.chapterId, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null, busy: false };
+  state.play = { source, chapterId: state.chapterId, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null, busy: false,
+    score: state.me.rank_today.correct, justCounted: false };
   state.view = source === "mistakes" ? "mistakes" : "play";
   drawShell(); window.scrollTo(0, 0);
   loadQuestion().catch(fail);
