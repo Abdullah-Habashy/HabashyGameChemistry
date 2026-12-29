@@ -126,7 +126,10 @@ def combo_board(conn, user_id: int) -> dict:
 
 def titles_board(conn, user_id: int) -> list[dict]:
     result = []
-    for ch in conn.execute("SELECT * FROM chapters ORDER BY sort, id").fetchall():
+    for ch in conn.execute(
+        "SELECT * FROM chapters c WHERE EXISTS (SELECT 1 FROM questions q WHERE q.chapter_id = c.id AND q.active = 1) "
+        "ORDER BY sort, id"
+    ).fetchall():
         holder = conn.execute(
             "SELECT u.id, u.name, t.since_ts, uc.correct FROM titles t JOIN users u ON u.id = t.user_id "
             "JOIN user_chapter uc ON uc.user_id = t.user_id AND uc.chapter_id = t.chapter_id WHERE t.chapter_id=?",
@@ -192,6 +195,7 @@ def profile(conn, user) -> dict:
         "LEFT JOIN titles t ON t.chapter_id = c.id ORDER BY c.sort, c.id",
         (uid, uid, uid),
     ).fetchall()
+    chapters = [c for c in chapters if c["total"]]  # a chapter with no questions yet stays hidden
     return {
         "id": uid,
         "name": user["name"],
@@ -242,7 +246,7 @@ def teacher_overview(conn) -> dict:
         "open_reports": one("SELECT COUNT(*) FROM reports WHERE status='open'"),
         "chapters": [
             dict(c) | {"percent": round(100 * c["correct"] / c["attempts"], 1) if c["attempts"] else None}
-            for c in chapters
+            for c in chapters if c["questions"]
         ],
     }
 

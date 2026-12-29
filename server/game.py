@@ -22,9 +22,15 @@ class GameError(Exception):
 
 def public_question(row: sqlite3.Row, chapter_name: str | None = None) -> dict:
     """The question as the student sees it: options shuffled, no answer key."""
+    extra = json.loads(row["extra"] or "{}")
+    graphs = extra.get("og") or []
     options = [{"k": i, "text": text} for i, text in enumerate(json.loads(row["options"]))]
+    for option in options:
+        if option["k"] < len(graphs):
+            option["graph"] = graphs[option["k"]]
     random.shuffle(options)
     return {
+        "graph": extra.get("qg"),
         "id": row["id"],
         "chapter_id": row["chapter_id"],
         "chapter": chapter_name,
@@ -242,6 +248,7 @@ def _apply_answer(conn, user: sqlite3.Row, question: sqlite3.Row, choice: int, m
         "correct": bool(is_correct),
         "correct_choice": question["correct"],
         "explanation": question["explanation"],
+        "equations": json.loads(question["extra"] or "{}").get("eq", []),
         "counted": counted,
         "first_attempt": is_first,
         "combo": combo,
@@ -324,8 +331,11 @@ def submit_exam(conn, user_id: int, exam_id: int, answers: dict, now: int | None
         items, events, score = [], [], 0
         for qid in json.loads(exam["question_ids"]):
             question = conn.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
+            extra = json.loads(question["extra"] or "{}")
             item = {
                 "id": qid,
+                "graph": extra.get("qg"),
+                "option_graphs": extra.get("og"),
                 "text": question["text"],
                 "chapter": names.get(question["chapter_id"]),
                 "options": json.loads(question["options"]),
@@ -344,6 +354,7 @@ def submit_exam(conn, user_id: int, exam_id: int, answers: dict, now: int | None
                 item.update(
                     answered=True, chosen=choice, correct=result["correct"],
                     correct_choice=result["correct_choice"], explanation=result["explanation"],
+                    equations=result["equations"],
                     counted=result["counted"],
                 )
             items.append(item)

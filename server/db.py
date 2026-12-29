@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS questions (
     options TEXT NOT NULL,
     correct INTEGER NOT NULL,
     explanation TEXT NOT NULL DEFAULT '',
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    extra TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS ix_questions_chapter ON questions(chapter_id, active);
 CREATE TABLE IF NOT EXISTS attempts (
@@ -153,6 +154,8 @@ def init_db() -> None:
     conn = connect()
     try:
         conn.executescript(SCHEMA)
+        if "extra" not in {r["name"] for r in conn.execute("PRAGMA table_info(questions)")}:
+            conn.execute("ALTER TABLE questions ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'")
         if conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0:
             added = import_questions(conn, config.SEED_PATH)
             print(f"Database was empty: imported {added} sample questions from {config.SEED_PATH.name}")
@@ -160,8 +163,11 @@ def init_db() -> None:
         conn.close()
 
 
-def import_questions(conn: sqlite3.Connection, path: Path) -> int:
+def import_questions(conn: sqlite3.Connection, path: Path, replace: bool = False) -> int:
     """Insert or update chapters and questions from a JSON file. Returns the questions written.
+
+    With replace=True every question that is not in the file is switched off (not erased, so
+    students' history stays intact).
 
     Raises ValueError naming the file and the faulty entry when the file is not usable.
     """
@@ -173,6 +179,7 @@ def import_questions(conn: sqlite3.Connection, path: Path) -> int:
     except json.JSONDecodeError as exc:
         raise ValueError(f"{path} is not valid JSON (line {exc.lineno}, column {exc.colno}): {exc.msg}") from exc
     written = 0
+    seen: list[str] = []
     conn.execute("BEGIN IMMEDIATE")
     try:
         for ci, chapter in enumerate(data.get("chapters", [])):
@@ -194,14 +201,21 @@ def import_questions(conn: sqlite3.Connection, path: Path) -> int:
                     raise ValueError(f"{where}: 'correct' must be an option index from 0 to {len(options) - 1}")
                 ext_id = q.get("id") or f"c{chapter['id']}-q{qi + 1}"
                 conn.execute(
-                    "INSERT INTO questions(ext_id, chapter_id, lesson, text, options, correct, explanation) "
-                    "VALUES(?,?,?,?,?,?,?) ON CONFLICT(ext_id) DO UPDATE SET chapter_id=excluded.chapter_id, "
+                    "INSERT INTO questions(ext_id, chapter_id, lesson, text, options, correct, explanation, extra) "
+                    "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(ext_id) DO UPDATE SET chapter_id=excluded.chapter_id, "
                     "lesson=excluded.lesson, text=excluded.text, options=excluded.options, "
-                    "correct=excluded.correct, explanation=excluded.explanation",
+                    "correct=excluded.correct, explanation=excluded.explanation, extra=excluded.extra, active=1",
                     (ext_id, chapter["id"], q.get("lesson", ""), q["text"],
-                     json.dumps(options, ensure_ascii=False), correct, q.get("explanation", "")),
+                     json.dumps(options, ensure_ascii=False), correct, q.get("explanation", ""),
+                     json.dumps(q.get("extra") or {}, ensure_ascii=False)),
                 )
+                seen.append(ext_id)
                 written += 1
+        if replace:
+            conn.execute("CREATE TEMP TABLE IF NOT EXISTS keep_ids(ext_id TEXT PRIMARY KEY)")
+            conn.execute("DELETE FROM keep_ids")
+            conn.executemany("INSERT OR IGNORE INTO keep_ids VALUES(?)", [(x,) for x in seen])
+            conn.execute("UPDATE questions SET active=0 WHERE ext_id IS NULL OR ext_id NOT IN (SELECT ext_id FROM keep_ids)")
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")

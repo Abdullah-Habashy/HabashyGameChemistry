@@ -1,4 +1,5 @@
 """End-to-end checks of the scoring rules and the HTTP API on a temporary database."""
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -49,8 +50,8 @@ def count(conn, uid, ptype="a"):
 
 
 def test_seed_is_loaded_and_valid(conn):
-    assert conn.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 5
-    assert conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 60
+    assert conn.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 4
+    assert conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 1980
 
 
 def test_question_counts_once(conn):
@@ -134,19 +135,19 @@ def test_daily_streak_and_badge(conn):
 
 def test_title_is_taken_and_old_holder_notified(conn):
     a, b = make_user(conn, 1), make_user(conn, 2)
-    qs = questions(conn, 5)
+    qs = questions(conn, 4)
     game.answer(conn, a, qs[0]["id"], qs[0]["correct"], now=T0)
     assert conn.execute("SELECT * FROM titles").fetchone() is None  # below TITLE_MIN
     won = game.answer(conn, a, qs[1]["id"], qs[1]["correct"], now=T0 + 1)
     assert any(e["kind"] == "title" for e in won["events"])
     for i in range(2):
         game.answer(conn, b, qs[i]["id"], qs[i]["correct"], now=T0 + 10 + i)
-    assert conn.execute("SELECT user_id FROM titles WHERE chapter_id=5").fetchone()["user_id"] == a  # a tie keeps it
+    assert conn.execute("SELECT user_id FROM titles WHERE chapter_id=4").fetchone()["user_id"] == a  # a tie keeps it
     game.answer(conn, b, qs[2]["id"], qs[2]["correct"], now=T0 + 20)
-    assert conn.execute("SELECT user_id FROM titles WHERE chapter_id=5").fetchone()["user_id"] == b
+    assert conn.execute("SELECT user_id FROM titles WHERE chapter_id=4").fetchone()["user_id"] == b
     lost = conn.execute("SELECT text FROM notifications WHERE user_id=? AND kind='title_lost'", (a,)).fetchone()
-    assert lost is not None and "ملك العضوية" in lost["text"]
-    row = next(t for t in boards.titles_board(conn, a) if t["chapter_id"] == 5)
+    assert lost is not None and "ملك الكيمياء الكهربية" in lost["text"]
+    row = next(t for t in boards.titles_board(conn, a) if t["chapter_id"] == 4)
     assert row["holder"]["user_id"] == b and row["need"] == 2
 
 
@@ -218,7 +219,7 @@ def test_http_api_roundtrip(conn):
         assert client.post("/api/answer", json={"question_id": q["id"], "choice": 9}).status_code == 400
 
         me = client.get("/api/me").json()
-        assert me["solved"] == 1 and me["rank_today"]["rank"] == 1 and len(me["chapters"]) == 5
+        assert me["solved"] == 1 and me["rank_today"]["rank"] == 1 and len(me["chapters"]) == 4
         for path in ("period/d", "period/w", "period/m", "period/a", "accuracy", "combo", "titles", "hall"):
             assert client.get(f"/api/board/{path}").status_code == 200, path
         assert client.get("/api/board/period/d").json()["rows"][0]["name"] == "علي حسن"
@@ -240,3 +241,20 @@ def test_http_api_roundtrip(conn):
         assert client.get("/api/teacher/hardest").status_code == 200
         assert client.get("/api/teacher/streaks").status_code == 200
         assert client.post("/api/answer", json={"question_id": q["id"], "choice": 0}).status_code == 403
+
+
+def test_graphs_equations_and_replace_import(conn, tmp_path):
+    uid = make_user(conn, 1)
+    row = conn.execute("SELECT * FROM questions WHERE ext_id='idea-1837'").fetchone()  # one drawing per option
+    shown = game.public_question(row)
+    assert all("graph" in o for o in shown["options"]) and shown["graph"] is None
+    assert game.public_question(conn.execute("SELECT * FROM questions WHERE ext_id='idea-201'").fetchone())["graph"]["bars"]
+    eq = conn.execute("SELECT * FROM questions WHERE ext_id='idea-1232'").fetchone()
+    assert game.answer(conn, uid, eq["id"], eq["correct"], now=T0)["equations"]
+    assert conn.execute("SELECT 1 FROM questions WHERE ext_id='idea-1002'").fetchone() is None  # deleted on the board
+    small = tmp_path / "small.json"
+    small.write_text(json.dumps({"chapters": [{"id": 1, "name": "x", "title": "y", "questions": [
+        {"id": "idea-1", "text": "q", "options": ["a", "b"], "correct": 0}]}]}), encoding="utf-8")
+    db.import_questions(conn, small, replace=True)
+    assert conn.execute("SELECT COUNT(*) FROM questions WHERE active=1").fetchone()[0] == 1
+    assert len(boards.profile(conn, conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())["chapters"]) == 1

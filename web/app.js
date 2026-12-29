@@ -18,6 +18,55 @@ function fmt(text) {
   }
   return out + esc(text.slice(last));
 }
+
+// Small line/bar chart drawn from a question's graph data (coordinates are on a 0-10 grid).
+let graphSeq = 0;
+function graphSvg(g, small) {
+  if (!g) return "";
+  const hasLegend = (g.lines || []).some((l) => l.l);
+  const W = small ? 300 : 560, H = small ? 200 : 300, Lm = small ? 34 : 46;
+  const Rm = hasLegend ? (small ? 86 : 120) : (small ? 14 : 20), Tm = 12, Bm = small ? 30 : 44;
+  const pw = W - Lm - Rm, ph = H - Tm - Bm, fs = small ? 11 : 13, id = `gah${++graphSeq}`;
+  const X = (v) => Lm + v / 10 * pw, Y = (v) => Tm + ph - v / 10 * ph;
+  const colors = ["#0f766e", "#c26a00", "#1f6fd1", "#8a5a2b"];
+  const ltr = (t) => esc(t).replace(/[A-Za-z0-9\[(][A-Za-z0-9\u2070-\u209f\u00b2\u00b3\u00b9+\-\u2212()\[\]. ]*/g, (m) => "\u2066" + m + "\u2069");
+  let o = `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="رسم بياني: ${esc(g.y || "")} مقابل ${esc(g.x || "")}">
+    <defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+    <line x1="${Lm}" y1="${Tm + ph}" x2="${Lm + pw + 8}" y2="${Tm + ph}" stroke="currentColor" stroke-width="1.6" marker-end="url(#${id})"/>
+    <line x1="${Lm}" y1="${Tm + ph}" x2="${Lm}" y2="${Tm - 4}" stroke="currentColor" stroke-width="1.6" marker-end="url(#${id})"/>
+    <text x="${Lm + pw / 2}" y="${H - 4}" font-size="${fs}" text-anchor="middle" fill="currentColor">${ltr(g.x || "")}</text>
+    <text x="12" y="${Tm + ph / 2}" font-size="${fs}" text-anchor="middle" fill="currentColor" transform="rotate(-90 12 ${Tm + ph / 2})">${ltr(g.y || "")}</text>`;
+  for (const [v, t] of g.xt || []) o += `<text x="${X(v)}" y="${Tm + ph + 14}" font-size="${fs - 1}" text-anchor="middle" fill="currentColor" direction="ltr">${esc(t)}</text>`;
+  for (const [v, t] of g.yt || []) o += `<text x="${Lm - 5}" y="${Y(v) + 4}" font-size="${fs - 1}" text-anchor="end" fill="currentColor" direction="ltr">${esc(t)}</text><line x1="${Lm - 3}" x2="${Lm}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor"/>`;
+  if (g.zero != null) o += `<line x1="${Lm}" x2="${Lm + pw}" y1="${Y(g.zero)}" y2="${Y(g.zero)}" stroke="currentColor" stroke-dasharray="4 3" opacity=".6"/><text x="${Lm - 5}" y="${Y(g.zero) + 4}" font-size="${fs - 1}" text-anchor="end" fill="currentColor">0</text>`;
+  for (const [x, v] of g.bars || []) {
+    const base = g.zero != null ? g.zero : 0;
+    o += `<rect x="${X(x) - pw / 28}" y="${Math.min(Y(v), Y(base))}" width="${pw / 14}" height="${Math.abs(Y(v) - Y(base))}" fill="${colors[0]}" opacity=".8"/>`;
+  }
+  (g.lines || []).forEach((l, i) => {
+    const col = colors[(l.c || 0) % 4], P = l.p.map(([x, y]) => [X(x), Y(y)]);
+    let d;
+    if (l.s && P.length > 2) {  // smooth curve through the points
+      d = `M${P[0]}`;
+      for (let k = 0; k < P.length - 1; k++) {
+        const p0 = P[k - 1] || P[k], p1 = P[k], p2 = P[k + 1], p3 = P[k + 2] || p2;
+        d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
+      }
+    } else d = "M" + P.map((p) => p.join(",")).join(" L");
+    o += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${small ? 2.4 : 2.8}" ${l.d ? 'stroke-dasharray="7 5"' : ""} stroke-linecap="round"/>`;
+    if (l.dots) for (const p of P) o += `<circle cx="${p[0]}" cy="${p[1]}" r="${small ? 3 : 4}" fill="${col}"/>`;
+    if (l.l) {
+      const ly = Tm + 10 + i * (fs + 8), lx = Lm + pw + 16;
+      o += `<line x1="${lx}" x2="${lx + 18}" y1="${ly}" y2="${ly}" stroke="${col}" stroke-width="3" ${l.d ? 'stroke-dasharray="5 3"' : ""}/><text x="${lx + 22}" y="${ly + 4}" font-size="${fs}" fill="${col}" font-weight="700" text-anchor="start" direction="ltr">${ltr(l.l)}</text>`;
+    }
+  });
+  for (const [x, y, t] of g.ann || []) o += `<text x="${X(x)}" y="${Y(y)}" font-size="${fs + 2}" text-anchor="middle" fill="currentColor" font-weight="700">${ltr(t)}</text>`;
+  return o + "</svg>";
+}
+const qGraph = (g) => (g ? `<div class="q-graph">${graphSvg(g)}</div>` : "");
+// An option is its drawing when the question has one drawing per option, otherwise its text.
+const optBody = (text, g) => (g ? `<span class="opt-graph">${graphSvg(g, true)}</span>` : fmt(text));
+const eqLines = (list) => (list || []).map((e) => `<div class="eq" dir="ltr">${esc(e)}</div>`).join("");
 const num = (n) => Number(n).toLocaleString("ar-EG");
 
 async function api(path, body) {
@@ -248,19 +297,19 @@ function drawPractice() {
   const options = q.options.map((o) => {
     let cls = "";
     if (r) { if (o.k === r.correct_choice) cls = "right"; else if (o.k === p.chosen) cls = "wrong"; }
-    return `<button class="opt ${cls}" data-action="answer" data-k="${o.k}" ${r || p.busy ? "disabled" : ""}>${fmt(o.text)}</button>`;
+    return `<button class="opt ${cls}" data-action="answer" data-k="${o.k}" ${r || p.busy ? "disabled" : ""}>${optBody(o.text, o.graph)}</button>`;
   }).join("");
   let feedback = "";
   if (r) {
     feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}"><h3>${r.correct ? "✅ إجابة صحيحة" : "❌ إجابة خاطئة"}</h3>
-      ${r.explanation ? `<p>${fmt(r.explanation)}</p>` : ""}
+      ${r.explanation ? `<p>${fmt(r.explanation)}</p>` : ""}${eqLines(r.equations)}
       ${r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("")}</div>
       <div class="row"><button class="btn grow" data-action="nextQuestion">السؤال التالي ←</button></div>
       <p class="muted" style="margin-top:8px">هدف اليوم: ${num(Math.min(r.today_answers, r.daily_goal))} / ${num(r.daily_goal)}</p>`;
   }
   app.innerHTML = header + `<div class="card">
     <span class="chip">${esc(q.chapter || "")}</span> ${q.lesson ? `<span class="chip gold">${esc(q.lesson)}</span>` : ""}
-    <div class="q-text">${fmt(q.text)}</div>${options}${feedback}
+    <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}${options}${feedback}
     <button class="link" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ في السؤال</button></div>`;
 }
 
@@ -272,8 +321,8 @@ function drawExam() {
   const x = state.exam;
   app.innerHTML = `<div class="timer" id="exam-timer"><span>الوقت المتبقي</span><b>--:--</b></div>` +
     x.questions.map((q, i) => `<div class="card"><span class="chip">سؤال ${num(i + 1)} من ${num(x.questions.length)}</span>
-      <div class="q-text">${fmt(q.text)}</div>
-      ${q.options.map((o) => `<button class="opt ${x.answers[q.id] === o.k ? "sel" : ""}" data-action="examPick" data-q="${q.id}" data-k="${o.k}">${fmt(o.text)}</button>`).join("")}</div>`).join("") +
+      <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}
+      ${q.options.map((o) => `<button class="opt ${x.answers[q.id] === o.k ? "sel" : ""}" data-action="examPick" data-q="${q.id}" data-k="${o.k}">${optBody(o.text, o.graph)}</button>`).join("")}</div>`).join("") +
     `<button class="btn block" data-action="examSubmit">تسليم الامتحان</button>`;
   tickExam();
 }
@@ -303,9 +352,9 @@ function drawExamResult(res) {
   app.innerHTML = `<div class="card hero" style="text-align:center"><h2>نتيجتك ${num(res.score)} من ${num(res.total)}</h2><p>${num(pct)}٪</p></div>
     ${res.events.map((ev) => `<div class="event" style="margin-bottom:8px">${esc(ev.text)}</div>`).join("")}
     ${res.items.map((it, i) => `<div class="card"><span class="chip ${!it.answered ? "" : it.correct ? "ok" : "bad"}">سؤال ${num(i + 1)} · ${!it.answered ? "بدون إجابة" : it.correct ? "صح" : "غلط"}</span>
-      <div class="q-text">${fmt(it.text)}</div>
-      ${it.answered ? it.options.map((o, k) => `<button class="opt ${k === it.correct_choice ? "right" : k === it.chosen ? "wrong" : ""}" disabled>${fmt(o)}</button>`).join("")
-        + (it.explanation ? `<div class="feedback ${it.correct ? "ok" : "bad"}">${fmt(it.explanation)}</div>` : "")
+      <div class="q-text">${fmt(it.text)}</div>${qGraph(it.graph)}
+      ${it.answered ? it.options.map((o, k) => `<button class="opt ${k === it.correct_choice ? "right" : k === it.chosen ? "wrong" : ""}" disabled>${optBody(o, (it.option_graphs || [])[k])}</button>`).join("")
+        + (it.explanation ? `<div class="feedback ${it.correct ? "ok" : "bad"}">${fmt(it.explanation)}${eqLines(it.equations)}</div>` : "")
         : `<p class="muted">لم تُجب عنه، فسيظهر لك مرة أخرى كسؤال جديد.</p>`}
       <button class="link" data-action="reportQuestion" data-id="${it.id}">بلّغ عن خطأ في السؤال</button></div>`).join("")}
     <div class="row wrap"><button class="btn grow" data-go="play">امتحان أو تدريب جديد</button><button class="btn ghost grow" data-go="home">الرئيسية</button></div>`;

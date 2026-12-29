@@ -1,7 +1,8 @@
 """Admin commands.
 
   python manage.py create-teacher "Full Name" 01012345678
-  python manage.py import-questions path\\to\\questions.json
+  python manage.py import-questions path\\to\\questions.json [--replace]
+      --replace also switches off every question that is not in the file
   python manage.py reset-password 01012345678
 """
 import getpass
@@ -30,9 +31,10 @@ def main() -> None:
         if command == "create-teacher" and len(args) == 3:
             user_id = auth.create_user(conn, args[1], args[2], _ask_password(), role="teacher")
             print(f"Teacher account #{user_id} created. Log in with phone {auth.normalize_phone(args[2])}.")
-        elif command == "import-questions" and len(args) == 2:
-            written = db.import_questions(conn, args[1])
-            print(f"Imported or updated {written} questions into {config.DB_PATH}")
+        elif command == "import-questions" and len(args) in (2, 3) and args[2:] in ([], ["--replace"]):
+            written = db.import_questions(conn, args[1], replace=len(args) == 3)
+            active = conn.execute("SELECT COUNT(*) FROM questions WHERE active=1").fetchone()[0]
+            print(f"Imported or updated {written} questions into {config.DB_PATH}. Active questions now: {active}")
         elif command == "reset-password" and len(args) == 2:
             phone = auth.normalize_phone(args[1])
             if conn.execute("SELECT 1 FROM users WHERE phone=?", (phone,)).fetchone() is None:
