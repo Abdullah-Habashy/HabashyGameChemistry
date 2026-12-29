@@ -122,7 +122,7 @@ function sfx(name, vol = 0.5) {
 let crowd = null;
 function ambience(on) {
   if (on && soundOn) {
-    crowd = crowd || Object.assign(new Audio("/static/sfx/crowd.mp3"), { loop: true, volume: 0.22 });
+    crowd = crowd || Object.assign(new Audio("/static/sfx/crowd.mp3"), { loop: true, volume: 0.09 });
     if (crowd.paused) crowd.play().catch(() => {});
   } else if (crowd) crowd.pause();
 }
@@ -196,6 +196,8 @@ const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "
 const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
 // Streak badges are cars, cheapest first: days in a row, name, photo.
 const CARS = [[3, "BMW M4", "car-m4"], [7, "نيسان GT-R", "car-gtr"], [14, "بورش 911", "car-911"], [30, "فيراري", "car-ferrari"], [60, "لامبورجيني", "car-lambo"], [100, "بوجاتي", "car-bugatti"]];
+// The car a student has reached, shown beside the name on the boards.
+const carTag = (days) => { const c = CARS.find((x) => x[0] === days); return c ? ` <img class="row-car" src="/static/img/${c[2]}.jpg" alt="${c[1]}" title="${c[1]}">` : ""; };
 const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"], ["home", "helmet", "بياناتي"]];
 const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "podium", "الشرف"]];
 
@@ -313,7 +315,8 @@ async function viewHome() {
     }).join("")}</div>`;
   app.innerHTML = `
     <div class="card hero driver">
-      <div class="hero-top">${ic("helmet", "xl")}<div class="grow"><span class="hero-kicker">المتسابق</span><h2>${esc(me.name)}</h2></div>
+      <div class="driver-fig" aria-hidden="true"><img src="/static/img/driver.webp" alt=""></div>
+      <div class="hero-top"><div class="grow"><span class="hero-kicker">المتسابق</span><h2>${esc(me.name)}</h2></div>
         <div class="hero-streak">${ic("speedometer")}<b>${num(me.streak)}</b><small>يوم متتالي</small></div></div>
       <div class="goal-head"><b>${goalNow}</b></div>
       <div class="progress goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${me.daily_goal}" aria-valuenow="${Math.min(me.today_answers, me.daily_goal)}"><i style="width:${pct}%"></i></div>
@@ -327,7 +330,7 @@ async function viewHome() {
     <div class="card"><h3>${ic("medal")}جراج الأوسمة</h3>
       <p class="muted">كل ما أيامك المتتالية تزيد، تكسب عربية أغلى.</p>
       <div class="garage">${CARS.map(([days, name, img]) => { const got = owned.has("streak" + days);
-        return `<div class="car ${got ? "" : "locked"}"><img src="/static/img/${img}.jpg" alt="" loading="lazy"><b>${name}</b><small>${got ? "معاك ✅ · " : ""}${num(days)} ${days > 10 ? "يوم متتالي" : "أيام متتالية"}</small></div>`; }).join("")}</div>
+        return `<div class="car ${got ? "" : "locked"}"><img src="/static/img/${img}.jpg" alt="" loading="lazy"><b>${name}</b><small>${got ? "معاك ✅ · " : "🔒 "}${num(days)} ${days > 10 ? "يوم متتالي" : "أيام متتالية"}</small></div>`; }).join("")}</div>
       ${combos.length ? `<div class="badges" style="margin-top:12px">${combos.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>` : ""}</div>`;
 }
 
@@ -569,7 +572,7 @@ const posCell = (rank) => `<span class="pos ${rank <= 3 ? "p" + rank : ""}">${nu
 function boardRows(rows, value, gap = null) {
   if (!rows.length) return `<div class="empty">اللوحة لسه فاضية. كن أول اسم فيها!</div>`;
   return rows.map((r, k) => `<div class="board-row ${r.rank <= 3 ? "p" + r.rank : ""} ${r.user_id === state.me.id ? "me" : ""}">${posCell(r.rank)}
-    <span class="grow name">${esc(r.name)}${r.user_id === state.me.id ? " (أنت)" : ""}${r.streak ? ` <span class="muted streak-tag">${ic("speedometer", "sm")}${num(r.streak)}</span>` : ""}</span>
+    <span class="grow name">${esc(r.name)}${r.user_id === state.me.id ? " (أنت)" : ""}${carTag(r.car)}${r.streak ? ` <span class="muted streak-tag">${ic("speedometer", "sm")}${num(r.streak)}</span>` : ""}</span>
     ${gap ? `<span class="gap" title="الفرق عن اللي قدامه">${k ? gap(rows[k - 1], r) : ""}</span>` : ""}<span class="score">${value(r)}</span></div>`).join("");
 }
 const pointsGap = (ahead, r) => { const d = Math.round(10 * (ahead.correct - r.correct)) / 10; return d ? "\u2212" + num(d) : "="; };
@@ -727,7 +730,7 @@ const ACTIONS = {
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
   shareTitle: (el) => shareTitle(el).catch(fail),
   shareSend: () => shareSend().catch(fail),
-  openStart: () => { unlockSound(); sfx("ignite", 0.45); state.startOpen = true; drawStart(); },
+  openStart: () => { unlockSound(); sfx("ignite", 0.4); state.startOpen = true; drawStart(); },
   startPractice: () => { unlockSound(); launch(() => startPlay("new")); },
   startTimed: () => { unlockSound(); gridStart(() => launch(() => startPlay("new", null, true))); },
   holdAuto,
@@ -754,7 +757,7 @@ const ACTIONS = {
       p.fastNow = Boolean(p.timed && r.correct && (!p.bestMs || took < p.bestMs));
       if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
       p.log.push(p.fastNow ? "fast" : r.correct ? "ok" : "no");
-      if (r.correct) playChime(r.combo); else if (p.chosen !== -1) sfx("horn", 0.16);
+      if (r.correct) playChime(r.combo); else if (p.chosen !== -1) sfx("horn", 0.07);
       if (gearOf(r.combo) > gearOf(before)) sfx("shift", 0.35);
       if (p.log.length % LAP === 0) {
         const lap = p.log.slice(-LAP).filter((x) => x === "ok" || x === "fast").length;
@@ -781,11 +784,12 @@ const ACTIONS = {
   toggleMTopic: (el) => { const k = el.dataset.v; if (!state.mOff.delete(k)) state.mOff.add(k); drawMistakes(false); },
   mAll: () => { state.mOff.clear(); drawMistakes(false); },
   mNone: () => { for (const m of mistakeScope().inChapters) state.mOff.add(topicKey(m.chapter_id, m.lesson)); drawMistakes(false); },
-  pause: () => { holdAuto(); modal(`<h3>هكمّل بعد…</h3><div class="picks col">${[["soon", "ما أعمل حاجة وأرجع على طول"], ["tomorrow", "بكره"], ["video", "ما أشوف الفيديو تاني الأول"]].map(([why, label]) =>
+  pause: () => { holdAuto(); modal(`<h3>هكمّل بعد…</h3><div class="picks col">${[["soon", "ما أعمل حاجة وأرجع على طول"], ["tomorrow", "بكره"], ["video", "ما أشوف الفيديو تاني الأول"], ["mirrors", "ما أعدّل المرايات بس"]].map(([why, label]) =>
     `<button class="btn ghost block" data-action="setPause" data-v="${why}">${label}</button>`).join("")}</div>
     <button class="link" data-action="closeModal">إلغاء</button>`); },
   setPause: (el) => {
     const p = state.play, why = el.dataset.v;
+    if (why === "mirrors") { closeModal(); toast("انجز يا خفيف"); return; }   // a joke choice: no pause, back to the question
     // "Tomorrow" comes due at the start of the next day; the other two have no set time.
     const next = new Date(); next.setHours(24, 0, 0, 0);
     if (!p) return closeModal();

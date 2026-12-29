@@ -32,16 +32,30 @@ def clear_cache() -> None:
 _ORDER = "c.correct DESC, c.updated_ts ASC, c.user_id ASC"
 
 
+def _with_cars(conn, rows: list[dict]) -> list[dict]:
+    """Add to each board row the highest streak badge (a car) its student has earned."""
+    ids = [r["user_id"] for r in rows]
+    best: dict[int, int] = {}
+    if ids:
+        marks = ",".join("?" * len(ids))
+        for b in conn.execute(f"SELECT user_id, code FROM badges WHERE code LIKE 'streak%' AND user_id IN ({marks})", ids):
+            days = int(b["code"][6:])
+            best[b["user_id"]] = max(days, best.get(b["user_id"], 0))
+    for r in rows:
+        r["car"] = best.get(r["user_id"])
+    return rows
+
+
 def _top(conn, ptype: str, pkey: str, limit: int) -> list[dict]:
     rows = conn.execute(
         "SELECT u.id, u.name, u.streak, u.last_goal_day, c.correct FROM counts c JOIN users u ON u.id = c.user_id "
         f"WHERE c.ptype=? AND c.pkey=? AND u.role='student' ORDER BY {_ORDER} LIMIT ?",
         (ptype, pkey, limit),
     ).fetchall()
-    return [
+    return _with_cars(conn, [
         {"rank": i + 1, "user_id": r["id"], "name": r["name"], "correct": r["correct"], "streak": current_streak(r)}
         for i, r in enumerate(rows)
-    ]
+    ])
 
 
 def period_board(conn, ptype: str, user_id: int) -> dict:
@@ -89,11 +103,11 @@ def accuracy_board(conn, user_id: int) -> dict:
             "ORDER BY first_correct * 1.0 / first_attempts DESC, first_attempts DESC, id ASC LIMIT ?",
             (config.ACCURACY_MIN, config.BOARD_SIZE),
         ).fetchall()
-        return [
+        return _with_cars(conn, [
             {"rank": i + 1, "user_id": r["id"], "name": r["name"], "attempts": r["first_attempts"],
              "percent": round(100 * r["first_correct"] / r["first_attempts"], 1)}
             for i, r in enumerate(rows)
-        ]
+        ])
 
     me = conn.execute("SELECT first_attempts, first_correct FROM users WHERE id=?", (user_id,)).fetchone()
     mine: dict = {"attempts": me["first_attempts"], "min": config.ACCURACY_MIN, "rank": None, "percent": None}
@@ -117,7 +131,7 @@ def combo_board(conn, user_id: int) -> dict:
             "ORDER BY best_combo DESC, best_combo_ts ASC, id ASC LIMIT ?",
             (config.BOARD_SIZE,),
         ).fetchall()
-        return [{"rank": i + 1, "user_id": r["id"], "name": r["name"], "best": r["best_combo"]} for i, r in enumerate(rows)]
+        return _with_cars(conn, [{"rank": i + 1, "user_id": r["id"], "name": r["name"], "best": r["best_combo"]} for i, r in enumerate(rows)])
 
     me = conn.execute("SELECT combo, best_combo FROM users WHERE id=?", (user_id,)).fetchone()
     return {"rows": _cached(("combo",), config.BOARD_CACHE_SECONDS, build),
