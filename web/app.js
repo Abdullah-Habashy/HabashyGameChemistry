@@ -185,7 +185,7 @@ function showAuth(tab = "login", error = "") {
   const reg = tab === "register";
   app.innerHTML = `<div class="auth">
     <div class="auth-hero"><div class="auth-art">${ic("flags")}${ic("car")}</div>
-      <h1>تحدي الكيمياء</h1>
+      <h1>حلبة الكيمياء</h1>
       <p class="sub">حل أسرع، اتقدّم في الترتيب، واكسب لقب الباب</p></div>
     <div class="card">
       <div class="tabs fill">
@@ -583,7 +583,7 @@ async function shareTitle(el) {
   fit(`${num(correct)} إجابة صحيحة`, 600, 52, 790, "#ffffff");
   fit(chapter, 400, 40, 860, "#d8d8e0");
   if (flags) g.drawImage(flags, 300, 885, 64, 64);
-  fit("تحدي الكيمياء", 700, 44, 935, "#ffc400");
+  fit("حلبة الكيمياء", 700, 44, 935, "#ffc400");
   $("#share-download").href = c.toDataURL("image/png");
 }
 async function shareSend() {
@@ -591,7 +591,7 @@ async function shareSend() {
   const blob = await new Promise((done) => c.toBlob(done, "image/png"));
   const file = new File([blob], "chemistry-title.png", { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: "تحدي الكيمياء" }); } catch (e) { /* the student closed the share sheet */ }
+    try { await navigator.share({ files: [file], title: "حلبة الكيمياء" }); } catch (e) { /* the student closed the share sheet */ }
   } else {
     toast("المتصفح ده مش بيدعم المشاركة المباشرة. اضغط «تحميل الصورة» وابعتها من المعرض.");
   }
