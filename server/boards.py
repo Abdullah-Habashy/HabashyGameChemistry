@@ -281,9 +281,9 @@ def teacher_hardest(conn, chapter_id: int | None, min_attempts: int = 5, limit: 
 
 def teacher_reports(conn) -> list[dict]:
     rows = conn.execute(
-        "SELECT r.id, r.note, r.ts, r.question_id, u.name AS student, q.text, q.options, q.correct, q.active, "
+        "SELECT r.id, r.note, r.ts, r.sure, r.question_id, u.name AS student, q.text, q.options, q.correct, q.active, "
         "c.name AS chapter FROM reports r JOIN users u ON u.id = r.user_id JOIN questions q ON q.id = r.question_id "
-        "JOIN chapters c ON c.id = q.chapter_id WHERE r.status='open' ORDER BY r.id DESC LIMIT 200"
+        "JOIN chapters c ON c.id = q.chapter_id WHERE r.status='open' ORDER BY r.sure DESC, r.id DESC LIMIT 200"
     ).fetchall()
     return [dict(r) | {"options": json.loads(r["options"])} for r in rows]
 

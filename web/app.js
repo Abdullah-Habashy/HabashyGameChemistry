@@ -1,8 +1,9 @@
 "use strict";
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
-const state = { me: null, view: "home", chapterId: 0, board: "d", teacherTab: "overview", play: null, exam: null,
-  topics: new Set(), topicList: [] };
+const state = { me: null, view: "play", chapterId: 0, board: "d", teacherTab: "overview", play: null, exam: null,
+  topics: new Set(), topicList: [], examOpen: false, examSize: 10, showNumbers: false,
+  mList: [], mChapters: new Set(), mOff: new Set() };
 
 // ---------------------------------------------------------------- helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -139,7 +140,7 @@ const ic = (name, cls = "") => `<img class="ic ${cls}" src="/static/icons/${name
 const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
 // A progress bar drawn as a race track: the car sits at the percentage and the finish flag is at the end.
 const track = (pct, cls = "") => `<div class="track ${cls}"><i style="width:${pct}%"></i><span class="car" style="--p:${pct}%">${ic("car")}</span></div>`;
-const STUDENT_NAV = [["home", "helmet", "الرئيسية"], ["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"]];
+const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"], ["home", "helmet", "بياناتي"]];
 const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "podium", "الشرف"]];
 
 function drawShell() {
@@ -174,7 +175,10 @@ async function go(view) {
 
 document.addEventListener("click", (e) => {
   const goEl = e.target.closest("[data-go]");
-  if (goEl) { if (goEl.dataset.chapter !== undefined) state.chapterId = Number(goEl.dataset.chapter); return go(goEl.dataset.go); }
+  if (goEl) {
+    if (goEl.dataset.chapter !== undefined) { state.chapterId = Number(goEl.dataset.chapter); state.topics.clear(); }
+    return go(goEl.dataset.go);
+  }
   const act = e.target.closest("[data-action]");
   if (act && ACTIONS[act.dataset.action]) ACTIONS[act.dataset.action](act);
 });
@@ -210,7 +214,7 @@ function showAuth(tab = "login", error = "") {
   });
 }
 
-// ---------------------------------------------------------------- home
+// ---------------------------------------------------------------- my data
 function rankLine(r, label) {
   if (!r.rank) return `<p><b>${label}:</b> لسه ما حلّتش أسئلة جديدة صح. ابدأ دلوقتي وادخل اللوحة!</p>`;
   const tail = r.above
@@ -229,97 +233,109 @@ async function viewHome() {
   const streakHint = me.next_streak_badge
     ? `الوسام الجاي عند ${num(me.next_streak_badge)} يوم متتالي`
     : "جمعت كل أوسمة الأيام المتتالية!";
-  app.innerHTML = `
-    <div class="card hero">
-      <div class="hero-top">${ic("helmet", "xl")}<div class="grow"><span class="hero-kicker">السائق</span><h2>${esc(me.name)}</h2></div>
-        <div class="hero-streak">${ic("speedometer")}<b>${num(me.streak)}</b><small>يوم متتالي</small></div></div>
-      <div class="row" style="justify-content:space-between"><span>سباق اليوم</span><b>${num(me.today_answers)} / ${num(me.daily_goal)}</b></div>
-      ${track(pct)}
-      <p class="muted">${goalText} · ${streakHint}</p>
-    </div>
-    <div class="row wrap" style="margin-bottom:14px">
-      <button class="btn big grow" data-go="play" data-chapter="0">${ic("start")}ابدأ الحل</button>
-      <button class="btn big ghost grow" data-go="mistakes">${ic("wrench")}ذاكر أخطائي${me.mistakes ? ` (${num(me.mistakes)})` : ""}</button>
-    </div>
+  // The numbers stay folded away until the student asks for them.
+  const numbers = !state.showNumbers ? "" : `
     <div class="stats">
       <div class="stat">${ic("flags")}<b>${num(me.solved)}</b><span>سؤال محلول صح</span></div>
       <div class="stat">${ic("pin-flag")}<b>${me.accuracy === null ? "—" : num(me.accuracy) + "٪"}</b><span>الدقة من أول محاولة</span></div>
       <div class="stat">${ic("piston")}<b>${num(me.combo)}</b><span>صح متتالية الآن (أفضل ${num(me.best_combo)})</span></div>
-      <div class="stat">${ic("cone")}<b>${num(me.mistakes)}</b><span>في دفتر الأخطاء</span></div>
+      <div class="stat">${ic("cone")}<b>${num(me.mistakes)}</b><span>في أخطائي</span></div>
     </div>
-    <div class="card rank-card"><h3>${ic("podium")}ترتيبك في السباق</h3>${rankLine(me.rank_today, "اليوم")}${rankLine(me.rank_week, "الأسبوع")}</div>
-    ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `
-      <div class="row" style="margin-top:6px"><span class="chip gold grow">${esc(c.title)}</span>
-      <button class="btn small gold" data-action="shareTitle" data-title="${esc(c.title)}" data-chapter="${esc(c.name)}" data-correct="${c.correct}">شارك اللقب</button></div>`).join("")}</div>` : ""}
     <div class="card"><h3>${ic("track")}حلبات الأبواب</h3>${me.chapters.map((c) => {
       const p = c.total ? Math.round(100 * c.correct / c.total) : 0;
       return `<div class="chapter">
         <div class="row"><span class="grow">${esc(c.name)}</span><b>${num(p)}٪</b></div>
         ${track(p, "slim")}
         <div class="row wrap"><span class="muted grow">${num(c.correct)} من ${num(c.total)} سؤال${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
-        <button class="btn small ghost" data-go="play" data-chapter="${c.id}">حل الباب</button></div></div>`;
-    }).join("")}</div>
+        <button class="btn small ghost" data-go="play" data-chapter="${c.id}">${c.correct || c.mistakes ? "يلا نكمل حل" : "ابدأ حل"}</button></div></div>`;
+    }).join("")}</div>`;
+  app.innerHTML = `
+    <div class="card hero">
+      <div class="hero-top">${ic("helmet", "xl")}<div class="grow"><span class="hero-kicker">المتسابق</span><h2>${esc(me.name)}</h2></div>
+        <div class="hero-streak">${ic("speedometer")}<b>${num(me.streak)}</b><small>يوم متتالي</small></div></div>
+      <div class="row" style="justify-content:space-between"><span>سباق اليوم</span><b>${num(me.today_answers)} / ${num(me.daily_goal)}</b></div>
+      ${track(pct)}
+      <p class="muted">${goalText} · ${streakHint}</p>
+    </div>
+    <div class="card rank-card"><h3>${ic("podium")}ترتيبك في السباق</h3>${rankLine(me.rank_today, "النهاردة")}${rankLine(me.rank_week, "الأسبوع ده")}</div>
+    ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `
+      <div class="row" style="margin-top:6px"><span class="chip gold grow">${esc(c.title)}</span>
+      <button class="btn small gold" data-action="shareTitle" data-title="${esc(c.title)}" data-chapter="${esc(c.name)}" data-correct="${c.correct}">شارك اللقب</button></div>`).join("")}</div>` : ""}
+    <button class="btn ghost block fold" data-action="toggleNumbers" aria-expanded="${Boolean(state.showNumbers)}">${ic("speedometer")}أرقامي<span class="caret">${state.showNumbers ? "▴" : "▾"}</span></button>
+    ${numbers}
     <div class="card"><h3>${ic("medal")}الأوسمة</h3>${me.badges.length
       ? `<div class="badges">${me.badges.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>`
       : `<p class="muted">لسه مفيش أوسمة. حقق هدف اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>`;
 }
 
-// ---------------------------------------------------------------- practice
+// ---------------------------------------------------------------- choosing what to solve
 // A chosen topic is remembered as "chapterId|lesson".
 const topicKey = (chapterId, lesson) => `${chapterId}|${lesson}`;
 function chosenTopics() {
   return [...state.topics].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
 }
-function drawTopics() {
-  const box = $("#topics-box");
+// Every choice in the app is the same control: a dim button that lights up when picked.
+const pick = (action, value, label, on, more = "") =>
+  `<button class="pick ${on ? "on" : ""}" data-action="${action}" data-v="${esc(value)}" aria-pressed="${Boolean(on)}" ${more}>${label}</button>`;
+// "أولًا: ..." keeps only what follows the ordinal, so the button stays short.
+const shortLesson = (lesson) => { const cut = lesson.indexOf(": "); return cut > 0 && cut < 14 ? lesson.slice(cut + 2) : lesson; };
+function chapterPick(action, c, on, more = "") {
+  const cut = c.name.indexOf(": ");
+  const label = cut > 0 ? `<b>${esc(c.name.slice(0, cut))}</b><small>${esc(c.name.slice(cut + 2))}</small>` : `<b>${esc(c.name)}</b>`;
+  return pick(action, c.id, label, on, more);
+}
+
+function drawPlayPicks() {
+  const box = $("#play-picks");
   if (!box) return;
-  const chapters = state.topicList.filter((c) => !state.chapterId || c.id === state.chapterId);
-  let picked = 0, questions = 0;
-  for (const c of state.topicList) for (const t of c.topics) if (state.topics.has(topicKey(c.id, t.lesson))) { picked++; questions += t.total; }
-  // Each topic is a tap-to-toggle button; the "أولًا:" style prefix is dropped to keep the buttons short.
-  const list = (c) => `<div class="topic-chips">${c.topics.map((t) => {
-    const key = topicKey(c.id, t.lesson);
-    const cut = t.lesson.indexOf(": ");
-    const name = cut > 0 && cut < 14 ? t.lesson.slice(cut + 2) : t.lesson;
-    return `<label class="topic" title="${esc(t.lesson)}"><input type="checkbox" data-topic="${esc(key)}" ${state.topics.has(key) ? "checked" : ""}>
-      <span>${esc(name)}<small>${num(t.total)}</small></span></label>`;
-  }).join("")}</div>`;
-  box.innerHTML = `<h3>الموضوعات <span class="muted" style="font-weight:400">(اختياري)</span></h3>
-    <p class="muted">${picked ? `مختار ${num(picked)} موضوع · ${num(questions)} سؤال` : "من غير اختيار هتحل من كل موضوعات الباب. دوس على موضوع أو أكتر عشان تحل عليهم بس."}</p>
-    ${picked ? `<button class="link" data-action="clearTopics">مسح الاختيار</button>` : ""}
-    ${chapters.map((c) => `<details class="topics" ${chapters.length === 1 || c.topics.some((t) => state.topics.has(topicKey(c.id, t.lesson))) ? "open" : ""}>
-      <summary>${esc(c.name)}</summary>
-      <button class="link" data-action="pickChapterTopics" data-id="${c.id}">تحديد كل موضوعات الباب</button>${list(c)}</details>`).join("")}`;
+  const chapter = state.topicList.find((c) => c.id === state.chapterId);
+  let topics = `<p class="muted">اختار باب تظهر موضوعاته، أو دوس «ابدأ» وحل من كل الأبواب.</p>`;
+  if (state.chapterId) {
+    topics = !chapter ? `<p class="muted">جارٍ تحميل الموضوعات…</p>` : chapter.topics.map((t) => {
+      const key = topicKey(chapter.id, t.lesson);
+      return pick("toggleTopic", key, esc(shortLesson(t.lesson)), state.topics.has(key), `title="${esc(t.lesson)}"`);
+    }).join("");
+  }
+  box.innerHTML = `<div class="picks four">${state.me.chapters.map((c) => chapterPick("pickChapter", c, c.id === state.chapterId)).join("")}</div>
+    <div class="picks topics-area">${topics}</div>`;
+}
+function drawExamBox() {
+  const box = $("#exam-box");
+  if (!box) return;
+  box.hidden = !state.examOpen;
+  if (!state.examOpen) return;
+  box.innerHTML = `<p class="muted">وضع الامتحان بوقت محدد (دقيقة لكل سؤال)، والأسئلة كلها في صفحة واحدة مش سؤال سؤال، والنتيجة في الآخر.</p>
+    <div class="picks three">${state.me.exam_sizes.map((n) => pick("pickExamSize", n, `<b>${num(n)}</b><small>سؤال</small>`, n === state.examSize)).join("")}</div>
+    <button class="btn block gold" data-action="startExam">ابدأ الامتحان</button>`;
+}
+
+// A paused run is kept on this device, so the student can come back to the same choice later.
+const pauseKey = () => `hg_pause_${state.me.id}`;
+function loadPause() { try { return JSON.parse(localStorage.getItem(pauseKey())); } catch (e) { return null; } }
+function pauseCard(p) {
+  const due = p.until && Date.now() >= p.until;
+  const when = !p.until ? "هتكمّل بعد ما تخلص الفيديو" : due ? "ميعادك جه، يلا نكمل"
+    : `هتكمّل الساعة ${new Date(p.until).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" })}`;
+  return `<div class="card paused ${due ? "due" : ""}"><div class="row"><div class="grow"><b>واقف مؤقتًا</b><p class="muted">${esc(p.label)} · ${when}</p></div>
+    <button class="btn" data-action="resumePause">كمّل</button><button class="link" data-action="dropPause" title="إلغاء التوقف">✕</button></div></div>`;
 }
 
 async function viewPlay() {
-  app.innerHTML = `
-    <div class="card"><h2>${ic("track")}اختر الحلبة</h2><label>الباب</label><select id="play-chapter">${chapterOptions(state.chapterId)}</select>
-      <div id="topics-box"><p class="muted">جارٍ تحميل الموضوعات…</p></div></div>
-    <div class="card mode"><h3>${ic("start")}وضع التدريب</h3><p class="muted">سؤال بسؤال، والإجابة والشرح يظهروا فورًا.</p>
-      <button class="btn block" data-action="startPractice">ابدأ التدريب</button></div>
-    <div class="card mode"><h3>${ic("lights")}وضع الامتحان</h3><p class="muted">بوقت محدد (دقيقة لكل سؤال)، والنتيجة والشرح في الآخر.</p>
-      <label>عدد الأسئلة</label><select id="exam-size">${state.me.exam_sizes.map((n) => `<option value="${n}">${num(n)} سؤال</option>`).join("")}</select>
-      <button class="btn block gold" data-action="startExam">ابدأ الامتحان</button></div>`;
-  $("#play-chapter").addEventListener("change", (e) => {
-    state.chapterId = Number(e.target.value);
-    // Topics of other chapters would silently widen the choice, so drop them.
-    if (state.chapterId) for (const k of [...state.topics]) if (!k.startsWith(state.chapterId + "|")) state.topics.delete(k);
-    drawTopics();
-  });
-  $("#topics-box").addEventListener("change", (e) => {
-    const key = e.target.dataset.topic;
-    if (key === undefined) return;
-    if (e.target.checked) state.topics.add(key); else state.topics.delete(key);
-    drawTopics();
-  });
+  const paused = loadPause();
+  app.innerHTML = `${paused ? pauseCard(paused) : ""}
+    <div class="card"><h2>${ic("track")}اختر الحلبة</h2><div id="play-picks"></div>
+      <div class="row start-row"><button class="btn big grow" data-action="startPractice">ابدأ</button>
+        <button class="link" data-action="toggleExam">وضع الامتحان</button></div>
+      <div id="exam-box" hidden></div></div>`;
+  drawPlayPicks(); drawExamBox();
   state.topicList = await api("/api/topics");
+  // Only topics of the chosen chapter may stay picked: others would silently widen the choice.
   const known = new Set(state.topicList.flatMap((c) => c.topics.map((t) => topicKey(c.id, t.lesson))));
-  for (const k of [...state.topics]) if (!known.has(k)) state.topics.delete(k);
-  if (state.chapterId) for (const k of [...state.topics]) if (!k.startsWith(state.chapterId + "|")) state.topics.delete(k);
-  drawTopics();
+  for (const k of [...state.topics]) if (!known.has(k) || !k.startsWith(state.chapterId + "|")) state.topics.delete(k);
+  drawPlayPicks();
 }
 
+// ---------------------------------------------------------------- solving, one question at a time
 async function loadQuestion() {
   const p = state.play;
   const data = await api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen, topics: p.topics });
@@ -331,18 +347,23 @@ async function loadQuestion() {
 
 function drawPractice() {
   const p = state.play, q = p.question;
-  const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${p.source === "mistakes" ? "mistakes" : "play"}">→ رجوع</button>
-    <span class="grow muted">${p.source === "mistakes" ? "مراجعة الأخطاء" : "تدريب"} · اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">${ic("piston", "sm")}${num(p.combo)} متتالية</span>` : ""}</span>
+  const back = p.source === "mistakes" ? "mistakes" : "play";
+  const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${back}">→ رجوع</button>
+    <span class="grow muted">اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">${ic("piston", "sm")}${num(p.combo)} متتالية</span>` : ""}</span>
     <span class="counter ${p.justCounted ? "bump" : ""}" title="رصيدك اليوم في لوحة الشرف">${ic("trophy", "sm")}<b>${num(p.score)}</b><small>اليوم</small>${p.justCounted ? `<i class="plus-one">+1</i>` : ""}</span></div>`;
   p.justCounted = false;
+  // How much of the chosen questions is finished, drawn as a line and not as text.
+  const finished = Math.min(p.total, p.base + p.done);
+  const bar = p.total ? `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${finished}"
+    aria-label="خلصت ${finished} من ${p.total} سؤال"><i style="width:${100 * finished / p.total}%"></i></div>` : "";
   if (!q) {
     const none = p.done === 0;
     app.innerHTML = header + `<div class="card empty">${ic("finish", "xxl")}<h3>${p.source === "mistakes"
       ? (none ? "مفيش أخطاء للمراجعة هنا" : "خلصت أخطاء الجلسة دي")
       : (none ? "حلّيت كل الأسئلة الجديدة في الاختيار ده" : "وصلت خط النهاية: خلصت الأسئلة الجديدة المتاحة")}</h3>
-      <p>${p.source === "mistakes" ? "السؤال بيخرج من الدفتر لما تحله صح في يومين مختلفين." : "راجع دفتر أخطائك أو اختر موضوعات أو بابًا آخر."}</p>
-      <div class="row wrap" style="justify-content:center"><button class="btn" data-go="home">الرئيسية</button>
-      <button class="btn ghost" data-go="${p.source === "mistakes" ? "play" : "mistakes"}">${p.source === "mistakes" ? "أسئلة جديدة" : "دفتر الأخطاء"}</button></div></div>`;
+      <p>${p.source === "mistakes" ? "السؤال بيخرج من أخطائك لما تحله صح في يومين مختلفين." : "راجع أخطاءك أو اختار موضوعات أو باب تاني."}</p>
+      <div class="row wrap" style="justify-content:center"><button class="btn" data-go="play">${p.source === "mistakes" ? "حل أسئلة جديدة" : "اختيار تاني"}</button>
+      <button class="btn ghost" data-go="mistakes">أخطائي</button></div></div>` + bar;
     return;
   }
   const r = p.result;
@@ -362,7 +383,8 @@ function drawPractice() {
   app.innerHTML = header + `<div class="card">
     <span class="chip">${esc(q.chapter || "")}</span> ${q.lesson ? `<span class="chip gold">${esc(q.lesson)}</span>` : ""}
     <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}${options}${feedback}
-    <button class="link" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ في السؤال</button></div>`;
+    <div class="row q-foot"><button class="link faint" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ</button>
+      <span class="grow"></span><button class="link" data-action="pause">توقف مؤقتًا</button></div></div>` + bar;
 }
 
 // ---------------------------------------------------------------- exam
@@ -408,26 +430,43 @@ function drawExamResult(res) {
       ${it.answered ? it.options.map((o, k) => `<button class="opt ${k === it.correct_choice ? "right" : k === it.chosen ? "wrong" : ""}" disabled>${optBody(o, (it.option_graphs || [])[k])}</button>`).join("")
         + (it.explanation ? `<div class="feedback ${it.correct ? "ok" : "bad"}">${fmt(it.explanation)}${eqLines(it.equations)}</div>` : "")
         : `<p class="muted">لم تُجب عنه، فسيظهر لك مرة أخرى كسؤال جديد.</p>`}
-      <button class="link" data-action="reportQuestion" data-id="${it.id}">بلّغ عن خطأ في السؤال</button></div>`).join("")}
-    <div class="row wrap"><button class="btn grow" data-go="play">امتحان أو تدريب جديد</button><button class="btn ghost grow" data-go="home">الرئيسية</button></div>`;
+      <button class="link faint" data-action="reportQuestion" data-id="${it.id}">بلّغ عن خطأ</button></div>`).join("")}
+    <div class="row wrap"><button class="btn grow" data-go="play">حل تاني</button><button class="btn ghost grow" data-go="home">بياناتي</button></div>`;
 }
 
 // ---------------------------------------------------------------- mistakes
+// state.mChapters: chapters picked (none picked = all). state.mOff: topics the student left out.
+function mistakeScope() {
+  const inChapters = state.mList.filter((m) => !state.mChapters.size || state.mChapters.has(m.chapter_id));
+  return { inChapters, picked: inChapters.filter((m) => !state.mOff.has(topicKey(m.chapter_id, m.lesson))) };
+}
 async function viewMistakes() {
-  const list = await api("/api/mistakes" + (state.chapterId ? `?chapter_id=${state.chapterId}` : ""));
-  app.innerHTML = `<div class="card"><h2>${ic("pitstop")}دفتر الأخطاء</h2>
-    <p class="muted">السؤال بيخرج من الدفتر لما تحله صح في يومين مختلفين. الإجابة الصح في نفس يوم الغلط بتتحسب مراجعة بس.</p>
-    <select id="mistakes-chapter">${chapterOptions(state.chapterId)}</select>
-    <button class="btn block" data-action="startMistakes" ${list.length ? "" : "disabled"}>${ic("wrench")}ذاكر أخطائي (${num(list.length)})</button></div>
-    ${list.length ? `<div class="card">${list.map((m) => `<div class="chapter">
-      <div>${fmt(m.text)}</div><div class="row wrap" style="margin-top:4px"><span class="chip">${esc(m.chapter)}</span>
-      <span class="chip ${m.nb_correct_days ? "ok" : "bad"}">اتحل صح ${num(m.nb_correct_days)} من ${num(m.needed)} أيام</span></div></div>`).join("")}</div>`
-      : `<div class="card empty">${ic("flags", "xxl")}<h3>مفيش أخطاء هنا. شغل ممتاز!</h3></div>`}`;
-  $("#mistakes-chapter").addEventListener("change", (e) => { state.chapterId = Number(e.target.value); viewMistakes().catch(fail); });
+  state.mList = await api("/api/mistakes");
+  drawMistakes(true);
+}
+function drawMistakes(pop) {
+  const { inChapters, picked } = mistakeScope();
+  const lessons = new Map();
+  for (const m of inChapters) lessons.set(topicKey(m.chapter_id, m.lesson), m.lesson);
+  const has = new Set(state.mList.map((m) => m.chapter_id));
+  const lessonPicks = lessons.size < 2 ? "" : `<div class="picks topics-area">${[...lessons].map(([key, lesson]) =>
+      pick("toggleMTopic", key, esc(shortLesson(lesson)), !state.mOff.has(key), `title="${esc(lesson)}"`)).join("")}</div>
+    <div class="row"><button class="link" data-action="mAll">الكل</button><button class="link" data-action="mNone">ولا واحد</button></div>`;
+  const groups = state.me.chapters.map((c) => {
+    const items = picked.filter((m) => m.chapter_id === c.id);
+    return !items.length ? "" : `<div class="card"><h3>${esc(c.name)}</h3>${items.map((m) => `<div class="chapter">
+      <div>${fmt(m.text)}</div>${m.lesson ? `<span class="chip gold">${esc(shortLesson(m.lesson))}</span>` : ""}</div>`).join("")}</div>`;
+  }).join("");
+  app.innerHTML = `<div class="card"><h2>${ic("pitstop")}أخطائي</h2>
+    <p class="note ${pop ? "pop" : ""}">السؤال بيخرج من أخطائك لما تحله صح في يومين مختلفين. الإجابة الصح في نفس يوم الغلط بتتحسب مراجعة بس.</p>
+    ${state.mList.length ? `<div class="picks four">${state.me.chapters.map((c) =>
+      chapterPick("toggleMChapter", c, state.mChapters.has(c.id), has.has(c.id) ? "" : "disabled")).join("")}</div>${lessonPicks}
+    <button class="btn big block" data-action="startMistakes" ${picked.length ? "" : "disabled"}>${ic("wrench")}ذاكر أخطائي (${num(picked.length)})</button>` : ""}</div>
+    ${state.mList.length ? groups : `<div class="card empty">${ic("flags", "xxl")}<h3>مفيش أخطاء هنا. شغل ممتاز!</h3></div>`}`;
 }
 
 // ---------------------------------------------------------------- boards
-const BOARDS = [["d", "اليوم"], ["w", "الأسبوع"], ["m", "الشهر"], ["a", "كل الأوقات"], ["accuracy", "الدقة"], ["combo", "أطول سلسلة صح"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
+const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["accuracy", "الدقة"], ["combo", "أطول سلسلة صح"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
 const posCell = (rank) => `<span class="pos ${rank <= 3 ? "p" + rank : ""}">${num(rank)}</span>`;
 function boardRows(rows, value) {
   if (!rows.length) return `<div class="empty">اللوحة لسه فاضية. كن أول اسم فيها!</div>`;
@@ -462,14 +501,14 @@ async function viewBoards() {
       ${state.me.role !== "student" ? "" : t.holder && t.holder.is_me
         ? `<button class="btn small gold" data-action="shareTitle" data-title="${esc(t.title)}" data-chapter="${esc(t.chapter)}" data-correct="${t.holder.correct}">شارك اللقب</button>`
         : `<div class="row wrap"><span class="muted grow">أنت حلّيت ${num(t.my_correct)} — فاضلك ${num(t.need)} وتاخد اللقب</span>
-           <button class="btn small ghost" data-go="play" data-chapter="${t.chapter_id}">حل الباب</button></div>`}</div>`).join("");
+           <button class="btn small ghost" data-go="play" data-chapter="${t.chapter_id}">${t.my_correct ? "يلا نكمل حل" : "ابدأ حل"}</button></div>`}</div>`).join("");
   } else {
     const h = await api("/api/board/hall");
     const cur = (label, w) => `<div class="stat"><span>${label}</span><b style="font-size:16px">${w ? esc(w.name) : "—"}</b><span>${w ? num(w.correct) + " إجابة" : "لسه مفيش"}</span></div>`;
     const list = (title, rows, label) => `<div class="card"><h3>${title}</h3>${rows.length ? rows.map((r) =>
       `<div class="board-row"><span class="pos p1">${ic("trophy", "sm")}</span><span class="grow">${esc(r.name)}<br><span class="muted">${label(r.key)}</span></span><span class="score">${num(r.correct)}</span></div>`).join("")
       : `<div class="empty">لسه مفيش أبطال سابقين هنا.</div>`}</div>`;
-    body = `<p class="muted">المتصدرون الآن</p><div class="stats" style="grid-template-columns:repeat(3,1fr)">${cur("اليوم", h.current.day)}${cur("الأسبوع", h.current.week)}${cur("الشهر", h.current.month)}</div>` +
+    body = `<p class="muted">المتصدرون الآن</p><div class="stats" style="grid-template-columns:repeat(3,1fr)">${cur("النهاردة", h.current.day)}${cur("الأسبوع ده", h.current.week)}${cur("الشهر ده", h.current.month)}</div>` +
       list("أبطال الأيام السابقة", h.days, (k) => dateFmt(k, { weekday: "long", day: "numeric", month: "long" })) +
       list("أبطال الأسابيع السابقة", h.weeks, (k) => "أسبوع " + dateFmt(k, { day: "numeric", month: "long" })) +
       list("أبطال الشهور السابقة", h.months, (k) => dateFmt(k, { month: "long", year: "numeric" }));
@@ -514,7 +553,8 @@ async function viewTeacher() {
         : `<div class="card empty">لسه مفيش إجابات كفاية لعمل التقرير.</div>`);
   } else if (t === "reports") {
     const rows = await api("/api/teacher/reports");
-    body = rows.length ? rows.map((r) => `<div class="card"><p class="muted">${esc(r.student)} · ${esc(r.chapter)} · سؤال رقم ${num(r.question_id)}</p>
+    body = rows.length ? rows.map((r) => `<div class="card"><span class="chip ${r.sure ? "bad" : ""}">${r.sure ? "الطالب متأكد" : "الطالب مش متأكد"}</span>
+      <p class="muted">${esc(r.student)} · ${esc(r.chapter)} · سؤال رقم ${num(r.question_id)}</p>
       <div class="q-text">${fmt(r.text)}</div>${r.options.map((o, k) => `<div class="opt ${k === r.correct ? "right" : ""}">${fmt(o)}</div>`).join("")}
       <div class="feedback bad"><b>البلاغ:</b> ${esc(r.note)}</div>
       <div class="row wrap"><button class="btn small ghost" data-action="closeReport" data-id="${r.id}">تم المراجعة — إغلاق البلاغ</button>
@@ -589,7 +629,12 @@ const ACTIONS = {
   shareTitle: (el) => shareTitle(el).catch(fail),
   shareSend: () => shareSend().catch(fail),
   startPractice: () => startPlay("new"),
-  startMistakes: () => startPlay("mistakes"),
+  startMistakes: () => {
+    const { picked } = mistakeScope();
+    const filtered = state.mChapters.size || state.mOff.size;
+    const pairs = [...new Set(picked.map((m) => topicKey(m.chapter_id, m.lesson)))].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
+    startPlay("mistakes", { chapterId: 0, topics: filtered ? pairs : [], total: picked.length, base: 0 });
+  },
   nextQuestion: () => loadQuestion().catch(fail),
   answer: async (el) => {
     const p = state.play;
@@ -605,15 +650,41 @@ const ACTIONS = {
     p.busy = false;
     drawPractice();
   },
-  clearTopics: () => { state.topics.clear(); drawTopics(); },
-  pickChapterTopics: (el) => {
-    const chapter = state.topicList.find((c) => c.id === Number(el.dataset.id));
-    if (chapter) chapter.topics.forEach((t) => state.topics.add(topicKey(chapter.id, t.lesson)));
-    drawTopics();
+  // One chapter at a time: picking another one drops the first and its topics.
+  pickChapter: (el) => { const id = Number(el.dataset.v); state.chapterId = state.chapterId === id ? 0 : id; state.topics.clear(); drawPlayPicks(); },
+  toggleTopic: (el) => { const k = el.dataset.v; if (!state.topics.delete(k)) state.topics.add(k); drawPlayPicks(); },
+  toggleExam: () => { state.examOpen = !state.examOpen; drawExamBox(); },
+  pickExamSize: (el) => { state.examSize = Number(el.dataset.v); drawExamBox(); },
+  toggleNumbers: () => { state.showNumbers = !state.showNumbers; viewHome().catch(fail); },
+  toggleMChapter: (el) => { const id = Number(el.dataset.v); if (!state.mChapters.delete(id)) state.mChapters.add(id); drawMistakes(false); },
+  toggleMTopic: (el) => { const k = el.dataset.v; if (!state.mOff.delete(k)) state.mOff.add(k); drawMistakes(false); },
+  mAll: () => { state.mOff.clear(); drawMistakes(false); },
+  mNone: () => { for (const m of mistakeScope().inChapters) state.mOff.add(topicKey(m.chapter_id, m.lesson)); drawMistakes(false); },
+  pause: () => modal(`<h3>هكمّل بعد</h3><div class="picks two">${[[1, "ساعة"], [2, "ساعتين"], [3, "٣ ساعات"], [0, "لما أخلص الفيديو"]].map(([h, label]) =>
+    `<button class="btn ghost" data-action="setPause" data-v="${h}">${label}</button>`).join("")}</div>
+    <button class="link" data-action="closeModal">إلغاء</button>`),
+  setPause: (el) => {
+    const p = state.play, hours = Number(el.dataset.v);
+    if (!p) return closeModal();
+    const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
+    const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
+    localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
+      base: p.base + p.done, label, until: hours ? Date.now() + hours * 3600000 : null }));
+    closeModal(); state.play = null;
+    toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
+    go("play");
+  },
+  dropPause: () => { localStorage.removeItem(pauseKey()); viewPlay().catch(fail); },
+  resumePause: () => {
+    const saved = loadPause();
+    if (!saved) return viewPlay().catch(fail);
+    localStorage.removeItem(pauseKey());
+    if (saved.source !== "mistakes") { state.chapterId = saved.chapterId; state.topics = new Set(saved.topics.map(([c, l]) => topicKey(c, l))); }
+    startPlay(saved.source, saved);
   },
   startExam: async () => {
     try {
-      const data = await api("/api/exam/start", { chapter_id: state.chapterId, size: Number($("#exam-size").value), topics: chosenTopics() });
+      const data = await api("/api/exam/start", { chapter_id: state.chapterId, size: state.examSize, topics: chosenTopics() });
       state.exam = { ...data, answers: {}, running: true, endsAt: Date.now() + data.seconds * 1000 };
       state.view = "exam"; drawShell(); window.scrollTo(0, 0);
       drawExam();
@@ -627,12 +698,14 @@ const ACTIONS = {
   },
   examSubmit: () => submitExam(false),
   reportQuestion: (el) => {
-    modal(`<h3>بلاغ عن خطأ في السؤال</h3><p class="muted">اكتب إيه الغلط (الإجابة، الصياغة، خطأ كتابي…) وهيوصل للمدرس.</p>
+    modal(`<h3>بلّغ عن خطأ</h3><p class="muted">اكتب إيه الغلط (الإجابة، الصياغة، خطأ كتابي…) وهيوصل للمدرس.</p>
       <textarea id="report-note" rows="4" maxlength="500"></textarea>
-      <div class="row"><button class="btn grow" data-action="sendReport" data-id="${el.dataset.id}">إرسال</button><button class="btn ghost" data-action="closeModal">إلغاء</button></div>`);
+      <button class="btn block" data-action="sendReport" data-id="${el.dataset.id}" data-sure="1">إرسال</button>
+      <button class="btn ghost block" data-action="sendReport" data-id="${el.dataset.id}" data-sure="0">مش متأكد إنه خطأ</button>
+      <button class="link" data-action="closeModal">إلغاء</button>`);
   },
   sendReport: async (el) => {
-    try { await api("/api/report", { question_id: Number(el.dataset.id), note: $("#report-note").value }); closeModal(); toast("شكرًا! البلاغ وصل للمدرس."); }
+    try { await api("/api/report", { question_id: Number(el.dataset.id), note: $("#report-note").value, sure: el.dataset.sure !== "0" }); closeModal(); toast("شكرًا! البلاغ وصل للمدرس."); }
     catch (e) { fail(e); }
   },
   closeReport: async (el) => {
@@ -641,8 +714,17 @@ const ACTIONS = {
   },
 };
 
-function startPlay(source) {
-  state.play = { source, chapterId: state.chapterId, topics: source === "mistakes" ? [] : chosenTopics(), seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null, busy: false,
+// total/base feed the progress line: questions in the chosen scope, and how many were finished before this run.
+function startPlay(source, saved = null) {
+  const chapterId = saved ? saved.chapterId : state.chapterId, topics = saved ? saved.topics : chosenTopics();
+  let total = saved ? saved.total : 0, base = saved ? saved.base : 0;
+  if (!saved) {
+    const keys = new Set(topics.map(([c, l]) => topicKey(c, l)));
+    for (const c of state.topicList) for (const t of c.topics) {
+      if (keys.size ? keys.has(topicKey(c.id, t.lesson)) : (!chapterId || c.id === chapterId)) { total += t.total; base += t.done; }
+    }
+  }
+  state.play = { source, chapterId, topics, total, base, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null, busy: false,
     score: state.me.rank_today.correct, justCounted: false };
   state.view = source === "mistakes" ? "mistakes" : "play";
   drawShell(); window.scrollTo(0, 0);
@@ -655,6 +737,15 @@ window.addEventListener("beforeunload", (e) => { if (state.exam && state.exam.ru
 
 async function start() {
   try { await refreshMe(); } catch (e) { return showAuth(); }
-  go(state.me.role === "teacher" ? "teacher" : "home");
+  go(state.me.role === "teacher" ? "teacher" : "play");
 }
+// Tell the student once when the time they chose for coming back has arrived.
+setInterval(() => {
+  if (!state.me || state.me.role !== "student") return;
+  const p = loadPause();
+  if (!p || !p.until || p.told || Date.now() < p.until) return;
+  localStorage.setItem(pauseKey(), JSON.stringify({ ...p, told: true }));
+  toast("ميعاد رجوعك للحل جه. دوس «كمّل» في صفحة حل.", "gold");
+  if (state.view === "play" && !state.play) viewPlay().catch(fail);
+}, 30000);
 start();

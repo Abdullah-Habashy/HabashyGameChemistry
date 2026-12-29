@@ -143,18 +143,7 @@ label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px
 .card > .opt:nth-of-type(4n+1) { border-inline-start-color: #e10600; } .card > .opt:nth-of-type(4n+2) { border-inline-start-color: #1368ce; }
 .card > .opt:nth-of-type(4n+3) { border-inline-start-color: #ffc400; } .card > .opt:nth-of-type(4n+4) { border-inline-start-color: #0c9a55; }
 .opt:not(:disabled):active { transform: translateY(2px); }
-.topics { border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-top: 8px; }
-.topics summary { font-weight: 700; cursor: pointer; padding: 4px 0; }
-.topic-chips { display: flex; flex-wrap: wrap; gap: 7px 6px; padding: 8px 0 4px; }
-.topic { margin: 0; cursor: pointer; }
-.topic input { position: absolute; opacity: 0; width: 0; height: 0; }
-.topic span { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 13px; line-height: 1.5; font-weight: 600; box-shadow: 0 3px 0 rgba(21,21,30,.08); user-select: none; transition: transform .08s; }
-.topic span:active { transform: translateY(2px); }
-.topic input:checked + span { background: var(--primary); border-color: var(--primary-dark); color: #fff; box-shadow: 0 3px 0 var(--primary-dark); }
-.topic input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
-.topic input:checked + span small { background: rgba(255,255,255,.25); color: #fff; }
 .chapter .ic.sm, .event .ic.sm { margin-inline-end: 6px; }
-.topic small { background: var(--bg); color: var(--muted); border-radius: 6px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 .q-graph { max-width: 560px; margin: 0 0 12px; color: var(--ink); }
 .graph { width: 100%; height: auto; display: block; }
 .opt-graph { display: block; max-width: 300px; color: var(--ink); }
@@ -206,3 +195,32 @@ th { color: var(--muted); font-weight: 600; }
 .plus-one { position: absolute; top: -6px; left: 50%; font-style: normal; font-weight: 800; font-size: 22px; color: var(--ok); pointer-events: none; animation: plus-one 1.1s ease-out forwards; }
 @keyframes plus-one { 0% { transform: translate(-50%, 10px) scale(.6); opacity: 0; } 20% { opacity: 1; transform: translate(-50%, -8px) scale(1.2); } 100% { transform: translate(-50%, -46px) scale(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .counter.bump, .plus-one { animation-duration: .01s; } }
+
+/* One control for every choice: dim until picked, then lit. */
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.picks.four { display: grid; grid-template-columns: repeat(4, 1fr); }
+.picks.three { display: grid; grid-template-columns: repeat(3, 1fr); }
+.picks.two { display: grid; grid-template-columns: repeat(2, 1fr); }
+.picks .muted { margin: 4px 0; }
+.pick { background: #fff; color: var(--muted); border: 2px solid var(--line); border-radius: 10px; padding: 7px 12px; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.5; opacity: .6; transition: opacity .12s, transform .08s; }
+.pick:not(:disabled):active { transform: translateY(2px); }
+.pick.on { opacity: 1; background: var(--primary); border-color: var(--primary-dark); color: #fff; box-shadow: 0 3px 0 var(--primary-dark); }
+.pick:disabled { opacity: .28; cursor: default; }
+.pick b, .pick small { display: block; } .pick small { font-size: 11px; font-weight: 500; line-height: 1.4; }
+.picks.four .pick, .picks.three .pick { padding: 10px 4px; text-align: center; }
+.picks.three .pick b { font-size: 22px; }
+.topics-area { min-height: 44px; }
+/* The start button stays in reach under a long list of topics. */
+.start-row { margin-top: 10px; gap: 14px; position: sticky; bottom: 76px; background: var(--card); padding: 10px 0 6px; z-index: 2; }
+#exam-box { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.link.faint { opacity: .55; font-size: 13px; }
+.q-foot { margin-top: 10px; }
+.progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: -4px 2px 14px; }
+.progress > i { display: block; height: 100%; background: var(--ok); border-radius: 99px; transition: width .4s; }
+.paused { border-inline-start: 6px solid var(--gold); } .paused.due { border-inline-start-color: var(--primary); } .paused p { margin: 0; }
+.fold { margin-bottom: 14px; } .fold .caret { margin-inline-start: 6px; }
+.note { color: var(--muted); font-size: 14px; }
+/* The rule of the mistakes page shows big for a moment, then settles to its normal size. */
+.note.pop { animation: notepop 1.6s ease-out; }
+@keyframes notepop { 0%, 45% { font-size: 22px; font-weight: 700; color: var(--ink); } 100% { font-size: 14px; font-weight: 400; color: var(--muted); } }
+@media (prefers-reduced-motion: reduce) { .note.pop { animation: none; } }

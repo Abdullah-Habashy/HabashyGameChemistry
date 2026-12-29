@@ -157,8 +157,8 @@ def exam_submit(data: dict = Body(...), user=Depends(student), conn=Depends(get_
 
 
 @app.get("/api/mistakes")
-def mistakes(chapter_id: int | None = Query(default=None), user=Depends(student), conn=Depends(get_conn)):
-    return game.notebook(conn, user["id"], chapter_id or None)
+def mistakes(user=Depends(student), conn=Depends(get_conn)):
+    return game.notebook(conn, user["id"])
 
 
 @app.post("/api/report")
@@ -170,8 +170,8 @@ def report(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)
     if conn.execute("SELECT 1 FROM questions WHERE id=?", (question_id,)).fetchone() is None:
         raise HTTPException(400, f"السؤال رقم {question_id} غير موجود، فلم يُسجَّل البلاغ.")
     conn.execute(
-        "INSERT INTO reports(user_id, question_id, note, ts) VALUES(?,?,?,?)",
-        (user["id"], question_id, note, now_ts()),
+        "INSERT INTO reports(user_id, question_id, note, ts, sure) VALUES(?,?,?,?,?)",
+        (user["id"], question_id, note, now_ts(), 0 if data.get("sure") is False else 1),
     )
     return {"ok": True}
 

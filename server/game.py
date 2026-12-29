@@ -69,10 +69,10 @@ def _scope_filter(chapter_id: int | None, topics) -> tuple[str, list]:
 
 
 def topics(conn, user_id: int) -> list[dict]:
-    """Every chapter with its topics, how many questions each has and how many the student solved."""
+    """Every chapter with its topics: questions in each, how many the student answered (done) and solved."""
     rows = conn.execute(
         "SELECT q.chapter_id, q.lesson, COUNT(*) AS total, "
-        "SUM(CASE WHEN uq.solved = 1 THEN 1 ELSE 0 END) AS solved "
+        "SUM(CASE WHEN uq.solved = 1 THEN 1 ELSE 0 END) AS solved, COUNT(uq.question_id) AS done "
         "FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "
         "WHERE q.active = 1 AND q.lesson != '' GROUP BY q.chapter_id, q.lesson ORDER BY q.chapter_id, MIN(q.id)",
         (user_id,),
@@ -81,7 +81,7 @@ def topics(conn, user_id: int) -> list[dict]:
     out: dict[int, dict] = {}
     for r in rows:
         chapter = out.setdefault(r["chapter_id"], {"id": r["chapter_id"], "name": names.get(r["chapter_id"], ""), "topics": []})
-        chapter["topics"].append({"lesson": r["lesson"], "total": r["total"], "solved": r["solved"] or 0})
+        chapter["topics"].append({"lesson": r["lesson"], "total": r["total"], "solved": r["solved"] or 0, "done": r["done"]})
     return list(out.values())
 
 
@@ -234,7 +234,7 @@ def _apply_answer(conn, user: sqlite3.Row, question: sqlite3.Row, choice: int, m
         )
         counted = bool(is_correct)
         if not is_correct:
-            events.append({"kind": "notebook", "text": "السؤال اتضاف لدفتر أخطائك"})
+            events.append({"kind": "notebook", "text": "السؤال اتضاف لأخطائك"})
         elif combo in config.COMBO_MILESTONES:
             _award_badge(conn, uid, f"combo{combo}", config.COMBO_MILESTONES[combo], now, events)
     elif is_correct:
@@ -251,10 +251,10 @@ def _apply_answer(conn, user: sqlite3.Row, question: sqlite3.Row, choice: int, m
                     (days, day, 0 if cleared else 1, uid, qid),
                 )
                 if cleared:
-                    events.append({"kind": "cleared", "text": "السؤال خرج من دفتر أخطائك. أتقنته!"})
+                    events.append({"kind": "cleared", "text": "السؤال خرج من أخطائك. أتقنته!"})
                 else:
                     left = config.NOTEBOOK_CLEAR_DAYS - days
-                    events.append({"kind": "notebook", "text": f"فاضل تحله صح في {left} يوم تاني ويخرج من الدفتر"})
+                    events.append({"kind": "notebook", "text": f"فاضل تحله صح في {left} يوم تاني ويخرج من أخطائك"})
         else:
             events.append({
                 "kind": "review",
@@ -267,7 +267,7 @@ def _apply_answer(conn, user: sqlite3.Row, question: sqlite3.Row, choice: int, m
             (day, now, uid, qid),
         )
         if not uq["in_notebook"]:
-            events.append({"kind": "notebook", "text": "السؤال اتضاف لدفتر أخطائك"})
+            events.append({"kind": "notebook", "text": "السؤال اتضاف لأخطائك"})
 
     conn.execute(
         "INSERT INTO attempts(user_id, question_id, chosen, is_correct, is_first, mode, ts, day) "
@@ -410,14 +410,14 @@ def submit_exam(conn, user_id: int, exam_id: int, answers: dict, now: int | None
     return {"score": score, "total": len(items), "items": items, "events": events}
 
 
-def notebook(conn, user_id: int, chapter_id: int | None) -> list[dict]:
+def notebook(conn, user_id: int, chapter_id: int | None = None) -> list[dict]:
     chapter_sql = " AND q.chapter_id = ?" if chapter_id else ""
     params = [user_id] + ([chapter_id] if chapter_id else [])
     rows = conn.execute(
-        "SELECT q.id, q.text, q.lesson, c.name AS chapter, uq.nb_correct_days, uq.last_wrong_day "
+        "SELECT q.id, q.text, q.lesson, q.chapter_id, c.name AS chapter, uq.nb_correct_days, uq.last_wrong_day "
         "FROM user_question uq JOIN questions q ON q.id = uq.question_id JOIN chapters c ON c.id = q.chapter_id "
         f"WHERE uq.user_id = ? AND uq.in_notebook = 1 AND q.active = 1{chapter_sql} "
-        "ORDER BY uq.last_wrong_day DESC, q.id LIMIT 300",
+        "ORDER BY uq.last_wrong_day DESC, q.id LIMIT 1000",
         params,
     ).fetchall()
     return [dict(r) | {"needed": config.NOTEBOOK_CLEAR_DAYS} for r in rows]

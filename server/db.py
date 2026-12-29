@@ -125,7 +125,8 @@ CREATE TABLE IF NOT EXISTS reports (
     question_id INTEGER NOT NULL,
     note TEXT NOT NULL,
     ts INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'open'
+    status TEXT NOT NULL DEFAULT 'open',
+    sure INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS exams (
     id INTEGER PRIMARY KEY,
@@ -156,6 +157,8 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         if "extra" not in {r["name"] for r in conn.execute("PRAGMA table_info(questions)")}:
             conn.execute("ALTER TABLE questions ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'")
+        if "sure" not in {r["name"] for r in conn.execute("PRAGMA table_info(reports)")}:
+            conn.execute("ALTER TABLE reports ADD COLUMN sure INTEGER NOT NULL DEFAULT 1")
         if conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0:
             added = import_questions(conn, config.SEED_PATH)
             print(f"Database was empty: imported {added} sample questions from {config.SEED_PATH.name}")
