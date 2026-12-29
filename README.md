@@ -56,3 +56,8 @@
 ## الثيم والأيقونات
 
 التطبيق بثيم سباق العربيات: الخط «IBM Plex Sans Arabic» (من Google Fonts). أيقونات السباق في `web/icons/` طقم واحد متناسق نازل من مكتبة Magnific/Freepik (Flaticon) بحساب صاحب المشروع، وبتتعرض بالدالة `ic("name")` في `web/app.js`.
+
+## رابط عام للطلبة
+
+- `link-start.bat`: يفتح الرابط العام عن طريق نفق Cloudflare المذكور في `data\tunnel.yml` (الملف ده مش في git). شغّل `run.bat` الأول. قفل النافذة بيقفل الرابط.
+- `link-remove.bat`: يمسح النفق نهائيًا من حساب Cloudflare وملفاته من الجهاز. بعده امسح سجل CNAME من لوحة Cloudflare.
