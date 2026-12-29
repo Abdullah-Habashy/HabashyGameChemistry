@@ -248,8 +248,8 @@ async function viewHome() {
   const titles = me.chapters.filter((c) => c.holds_title);
   // Today's goal in plain words: what it is, how far the student is, and what reaching it gives.
   const left = Math.max(0, me.daily_goal - me.today_answers);
-  const goalNow = me.goal_met_today ? `جاوبت <b>${num(me.today_answers)}</b> سؤال. الهدف اتحقق ✅`
-    : `جاوبت <b>${num(me.today_answers)}</b> من <b>${num(me.daily_goal)}</b>`;
+  const goalNow = me.goal_met_today ? `اللي تم النهاردة: ${num(me.today_answers)} سؤال ✅`
+    : `اللي تم النهاردة: ${num(me.today_answers)} من ${num(me.daily_goal)} أسئلة`;
   const goalText = me.goal_met_today ? "خلصت أسئلة اليوم."
     : `فاضلك ${num(left)} ${left === 1 ? "سؤال" : "أسئلة"} عشان تكون خلصت أسئلة اليوم.`;
   const streakHint = me.next_streak_badge ? ` لما توصل ${num(me.next_streak_badge)} أيام متتالية تاخد وسام.` : "";
@@ -273,7 +273,7 @@ async function viewHome() {
     <div class="card hero">
       <div class="hero-top">${ic("helmet", "xl")}<div class="grow"><span class="hero-kicker">المتسابق</span><h2>${esc(me.name)}</h2></div>
         <div class="hero-streak">${ic("speedometer")}<b>${num(me.streak)}</b><small>يوم متتالي</small></div></div>
-      <div class="goal-head"><b>هدف النهاردة: تجاوب ${num(me.daily_goal)} أسئلة</b><span>${goalNow}</span></div>
+      <div class="goal-head"><b>${goalNow}</b></div>
       <div class="progress goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${me.daily_goal}" aria-valuenow="${Math.min(me.today_answers, me.daily_goal)}"><i style="width:${pct}%"></i></div>
       <p class="muted">${goalText}${streakHint}</p>
     </div>
@@ -284,7 +284,7 @@ async function viewHome() {
     ${numbers}
     <div class="card"><h3>${ic("medal")}الأوسمة</h3>${me.badges.length
       ? `<div class="badges">${me.badges.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>`
-      : `<p class="muted">لسه مفيش أوسمة. حقق هدف اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>`;
+      : `<p class="muted">لسه مفيش أوسمة. خلّص أسئلة اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>`;
 }
 
 // ---------------------------------------------------------------- choosing what to solve
@@ -325,8 +325,8 @@ function drawStart() {
   const me = state.me;
   box.innerHTML = !state.startOpen ? `<button class="btn big block" data-action="openStart">ابدأ</button>`
     : `<div class="picks two"><button class="btn big" data-action="startPractice">ابدأ عادي</button>
-        <button class="btn big line" data-action="startTimed">${ic("lights")}ابدأ بوقت</button></div>
-      <p class="note">ابدأ بوقت: ${num(me.timed_seconds)} ثانية لكل سؤال، والإجابة الصح بـ ${num(me.timed_points)} نقطة بدل نقطة.</p>`;
+        <div class="timed-col"><button class="btn big line" data-action="startTimed">${ic("lights")}ابدأ بوقت</button>
+          <p class="note">لو بدأت بوقت: ${num(me.timed_seconds)} ثانية لكل سؤال، والإجابة الصح بـ ${num(me.timed_points)} نقطة بدل نقطة.</p></div></div>`;
 }
 
 // A paused run is kept on this device, so the student can come back to the same choice later.
@@ -334,7 +334,8 @@ const pauseKey = () => `hg_pause_${state.me.id}`;
 function loadPause() { try { return JSON.parse(localStorage.getItem(pauseKey())); } catch (e) { return null; } }
 function pauseCard(p) {
   const due = p.until && Date.now() >= p.until;
-  const when = !p.until ? "هتكمّل بعد ما تخلص الفيديو" : due ? "ميعادك جه، يلا نكمل"
+  const when = p.why === "soon" ? "راجع على طول" : p.why === "video" ? "هتكمّل بعد ما تشوف الفيديو تاني"
+    : p.why === "tomorrow" && !due ? "هتكمّل بكره" : !p.until ? "هتكمّل بعد ما تخلص الفيديو" : due ? "ميعادك جه، يلا نكمل"
     : `هتكمّل الساعة ${new Date(p.until).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" })}`;
   return `<div class="card paused ${due ? "due" : ""}"><div class="row"><div class="grow"><b>واقف مؤقتًا</b><p class="muted">${esc(p.label)} · ${when}</p></div>
     <button class="btn" data-action="resumePause">كمّل</button><button class="link" data-action="dropPause" title="إلغاء التوقف">✕</button></div></div>`;
@@ -368,7 +369,7 @@ async function loadQuestion() {
 }
 
 // Two clocks while solving: the limit of a timed question, and the short wait before moving on after a right answer.
-const AUTO_NEXT_MS = 2000;
+const AUTO_NEXT_MS = 3000;
 let questionTick = null, autoNext = null;
 function stopPlayTimers() { clearInterval(questionTick); clearTimeout(autoNext); questionTick = null; autoNext = null; }
 function tickQuestion() {
@@ -434,8 +435,8 @@ function drawPractice() {
       <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button>${p.auto
         ? `<button class="round" data-action="holdAuto" title="وقّف الانتقال التلقائي">استنى</button>
            <span class="round ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg></span>` : ""}</div>
-      <p class="muted" style="margin-top:8px">${r.today_answers >= r.daily_goal ? `هدف النهاردة اتحقق ✅ (جاوبت ${num(r.today_answers)})`
-        : `هدف النهاردة: جاوبت ${num(r.today_answers)} من ${num(r.daily_goal)}`}</p>`;
+      <p class="muted" style="margin-top:8px">${r.today_answers >= r.daily_goal ? `اللي تم النهاردة: ${num(r.today_answers)} سؤال ✅ خلصت أسئلة اليوم`
+        : `اللي تم النهاردة: ${num(r.today_answers)} من ${num(r.daily_goal)} أسئلة`}</p>`;
   } else if (p.expired) {
     feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. السؤال ده ما اتحسبش، وهيرجعلك تاني.</span></p></div>
       <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button></div>`;
@@ -552,7 +553,7 @@ async function viewTeacher() {
       <div class="stat"><b>${num(o.students)}</b><span>طالب مسجّل</span></div>
       <div class="stat"><b>${num(o.active_today)}</b><span>طالب حل اليوم</span></div>
       <div class="stat"><b>${num(o.answers_today)}</b><span>إجابة اليوم</span></div>
-      <div class="stat"><b>${num(o.goal_today)}</b><span>حققوا هدف اليوم</span></div>
+      <div class="stat"><b>${num(o.goal_today)}</b><span>خلصوا أسئلة اليوم</span></div>
       <div class="stat"><b>${num(o.questions)}</b><span>سؤال في البنك</span></div>
       <div class="stat"><b>${num(o.attempts)}</b><span>إجمالي الإجابات</span></div>
       <div class="stat"><b>${num(o.open_reports)}</b><span>بلاغ مفتوح</span></div></div>
@@ -684,16 +685,18 @@ const ACTIONS = {
   toggleMTopic: (el) => { const k = el.dataset.v; if (!state.mOff.delete(k)) state.mOff.add(k); drawMistakes(false); },
   mAll: () => { state.mOff.clear(); drawMistakes(false); },
   mNone: () => { for (const m of mistakeScope().inChapters) state.mOff.add(topicKey(m.chapter_id, m.lesson)); drawMistakes(false); },
-  pause: () => { holdAuto(); modal(`<h3>هكمّل بعد</h3><div class="picks two">${[[1, "ساعة"], [2, "ساعتين"], [3, "٣ ساعات"], [0, "لما أخلص الفيديو"]].map(([h, label]) =>
-    `<button class="btn ghost" data-action="setPause" data-v="${h}">${label}</button>`).join("")}</div>
+  pause: () => { holdAuto(); modal(`<h3>هكمّل بعد…</h3><div class="picks col">${[["soon", "ما أعمل حاجة وأرجع على طول"], ["tomorrow", "بكره"], ["video", "ما أشوف الفيديو تاني الأول"]].map(([why, label]) =>
+    `<button class="btn ghost block" data-action="setPause" data-v="${why}">${label}</button>`).join("")}</div>
     <button class="link" data-action="closeModal">إلغاء</button>`); },
   setPause: (el) => {
-    const p = state.play, hours = Number(el.dataset.v);
+    const p = state.play, why = el.dataset.v;
+    // "Tomorrow" comes due at the start of the next day; the other two have no set time.
+    const next = new Date(); next.setHours(24, 0, 0, 0);
     if (!p) return closeModal();
     const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
     const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
     localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
-      base: p.base + p.done, timed: p.timed, log: p.log.slice(-10), label, until: hours ? Date.now() + hours * 3600000 : null }));
+      base: p.base + p.done, timed: p.timed, log: p.log.slice(-10), label, why, until: why === "tomorrow" ? next.getTime() : null }));
     closeModal(); stopPlayTimers(); state.play = null;
     toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
     go("play");

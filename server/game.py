@@ -203,7 +203,7 @@ def _record_activity(conn, user: sqlite3.Row, now: int, events: list) -> None:
         "UPDATE users SET streak=?, best_streak=MAX(best_streak, ?), last_goal_day=? WHERE id=?",
         (streak, streak, day, user["id"]),
     )
-    events.append({"kind": "goal", "text": f"حققت هدف اليوم! سلسلتك دلوقتي {streak} يوم"})
+    events.append({"kind": "goal", "text": f"خلصت أسئلة اليوم! بقالك {streak} يوم متتالي"})
     if streak in config.STREAK_MILESTONES:
         _award_badge(conn, user["id"], f"streak{streak}", config.STREAK_MILESTONES[streak], now, events)
 

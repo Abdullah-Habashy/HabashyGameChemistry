@@ -22,7 +22,7 @@ TITLE_MIN = int(os.environ.get("HG_TITLE_MIN", "5"))
 NOTEBOOK_CLEAR_DAYS = 2
 
 # "Start with a timer": seconds allowed per question, and what a correct answer is worth there.
-TIMED_SECONDS = int(os.environ.get("HG_TIMED_SECONDS", "30"))
+TIMED_SECONDS = int(os.environ.get("HG_TIMED_SECONDS", "15"))
 TIMED_GRACE_SECONDS = 5
 TIMED_POINTS = 1.5
 
