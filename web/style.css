@@ -4,13 +4,13 @@
   --primary: #e10600; --primary-dark: #a30400; --primary-soft: #ffe8e6; --gold: #ffc400; --gold-soft: #fff6d6;
   --ok: #0c9a55; --ok-soft: #e1f6ea; --bad: #c9302c; --bad-soft: #fde8e8;
   --radius: 14px;
-  --display: "Changa", "Cairo", "Segoe UI", Tahoma, sans-serif;
+  --display: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
   --chequer: conic-gradient(#15151e 25%, #fff 0 50%, #15151e 0 75%, #fff 0) 0 0 / 12px 12px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
-  font-family: "Cairo", "Segoe UI", Tahoma, sans-serif; background: var(--bg); color: var(--ink);
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; background: var(--bg); color: var(--ink);
   font-size: 15px; line-height: 1.7; padding-bottom: 84px; -webkit-tap-highlight-color: transparent;
 }
 button, input, select, textarea { font: inherit; color: inherit; }

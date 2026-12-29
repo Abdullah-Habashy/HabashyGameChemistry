@@ -536,7 +536,7 @@ async function shareTitle(el) {
     <div class="row wrap"><button class="btn grow" data-action="shareSend">مشاركة</button>
     <a class="btn ghost grow" id="share-download" download="chemistry-title.png" style="text-align:center;text-decoration:none">تحميل الصورة</a>
     <button class="btn ghost" data-action="closeModal">إغلاق</button></div>`);
-  try { await document.fonts.load('800 80px "Changa"'); await document.fonts.load('400 40px "Changa"'); } catch (e) { /* fallback font */ }
+  try { await document.fonts.load('700 80px "IBM Plex Sans Arabic"'); await document.fonts.load('400 40px "IBM Plex Sans Arabic"'); } catch (e) { /* fallback font */ }
   const picture = (name) => new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = `/static/icons/${name}.svg`; });
   const [laurel, flags] = await Promise.all([picture("laurel"), picture("flags")]);
   const c = $("#share-canvas"), g = c.getContext("2d");
@@ -549,7 +549,7 @@ async function shareTitle(el) {
   }
   g.strokeStyle = "#ffc400"; g.lineWidth = 8; g.strokeRect(40, 110, 1000, 860);
   g.textAlign = "center"; g.direction = "rtl";
-  const font = (w, s) => { g.font = `${w} ${s}px "Changa", Tahoma, sans-serif`; };
+  const font = (w, s) => { g.font = `${w} ${s}px "IBM Plex Sans Arabic", Tahoma, sans-serif`; };
   const fit = (text, w, size, y, color) => {
     do { font(w, size); size -= 4; } while (g.measureText(text).width > 940 && size > 24);
     g.fillStyle = color; g.fillText(text, 540, y);

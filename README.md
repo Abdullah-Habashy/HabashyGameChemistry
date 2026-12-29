@@ -55,4 +55,4 @@
 
 ## الثيم والأيقونات
 
-التطبيق بثيم سباق العربيات: خط العناوين «Changa» وخط النص «Cairo» (من Google Fonts). أيقونات السباق في `web/icons/` طقم واحد متناسق نازل من مكتبة Magnific/Freepik (Flaticon) بحساب صاحب المشروع، وبتتعرض بالدالة `ic("name")` في `web/app.js`.
+التطبيق بثيم سباق العربيات: الخط «IBM Plex Sans Arabic» (من Google Fonts). أيقونات السباق في `web/icons/` طقم واحد متناسق نازل من مكتبة Magnific/Freepik (Flaticon) بحساب صاحب المشروع، وبتتعرض بالدالة `ic("name")` في `web/app.js`.
