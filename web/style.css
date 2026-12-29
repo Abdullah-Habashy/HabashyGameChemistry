@@ -233,6 +233,8 @@ th { color: var(--muted); font-weight: 600; }
 #topbar { gap: 8px; }
 .top-rank { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.12); border: 0; border-radius: 99px; color: #fff; font: inherit; font-size: 13px; padding: 6px 12px; white-space: nowrap; }
 .top-rank[hidden] { display: none; }
-.top-rank .ic.sm { width: 20px; height: 20px; margin: 0; }
 .top-rank b { font-family: var(--display); font-size: 18px; color: var(--gold); font-variant-numeric: tabular-nums; }
-.account-row { margin-top: 18px; gap: 10px; }
+.top-actions { display: flex; gap: 6px; }
+@media (max-width: 430px) { .brand { font-size: 17px; } .brand .ic { display: none; } .icon-btn { width: 36px; height: 36px; font-size: 15px; } .top-rank { padding: 5px 10px; } }
+.goal-head { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; } .goal-head b { font-size: 16px; }
+.hero .goal-bar { background: rgba(255,255,255,.2); margin: 8px 0; } .hero .goal-bar > i { background: var(--gold); }

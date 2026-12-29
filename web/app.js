@@ -101,11 +101,7 @@ const fail = (e) => toast(e.message, "bad");
 // ---------------------------------------------------------------- sound
 let audioCtx = null;
 let soundOn = localStorage.getItem("hg_sound") !== "off";
-const soundLabel = () => (soundOn ? "🔊 الصوت شغال" : "🔇 الصوت مقفول");
-function drawSoundButton() { const b = $("#sound-btn"); if (b) b.textContent = soundLabel(); }
-// Rarely needed, so they live at the end of the page and not in the header.
-const accountRow = () => `<div class="row account-row"><button class="btn small ghost grow" id="sound-btn" data-action="toggleSound">${soundLabel()}</button>
-  <button class="btn small ghost grow" data-action="logout">⏻ خروج</button></div>`;
+function drawSoundButton() { const b = $("#sound-btn"); if (b) { b.textContent = soundOn ? "🔊" : "🔇"; b.title = soundOn ? "إيقاف الصوت" : "تشغيل الصوت"; } }
 // Browsers only allow sound after a tap, so the audio context is prepared inside the tap itself.
 function unlockSound() {
   if (!soundOn) return;
@@ -152,7 +148,7 @@ function drawShell() {
   $("#topbar").hidden = Boolean(state.play);
   const rank = $("#top-rank"), today = state.me.role === "student" && state.me.rank_today.rank;
   rank.hidden = !today;
-  if (today) rank.innerHTML = `${ic("podium", "sm")}<b>${num(today)}</b>النهاردة`;
+  if (today) rank.innerHTML = `<b>${num(today)}</b>النهاردة`;
   const nav = $("#nav");
   nav.hidden = false;
   const items = state.me.role === "teacher" ? TEACHER_NAV : STUDENT_NAV;
@@ -232,12 +228,13 @@ async function viewHome() {
   const me = state.me;
   const pct = Math.min(100, Math.round(100 * me.today_answers / me.daily_goal));
   const titles = me.chapters.filter((c) => c.holds_title);
-  const goalText = me.goal_met_today
-    ? "عدّيت خط نهاية اليوم ✅ كمّل وزوّد ترتيبك"
-    : `فاضل ${num(me.daily_goal - me.today_answers)} سؤال وتحقق هدف اليوم`;
-  const streakHint = me.next_streak_badge
-    ? `الوسام الجاي عند ${num(me.next_streak_badge)} يوم متتالي`
-    : "جمعت كل أوسمة الأيام المتتالية!";
+  // Today's goal in plain words: what it is, how far the student is, and what reaching it gives.
+  const left = Math.max(0, me.daily_goal - me.today_answers);
+  const goalNow = me.goal_met_today ? `جاوبت <b>${num(me.today_answers)}</b> سؤال. الهدف اتحقق ✅`
+    : `جاوبت <b>${num(me.today_answers)}</b> من <b>${num(me.daily_goal)}</b>`;
+  const goalText = me.goal_met_today ? "النهاردة اتحسب في أيامك المتتالية."
+    : `فاضلك ${num(left)} ${left === 1 ? "سؤال" : "أسئلة"} عشان النهاردة يتحسب في أيامك المتتالية.`;
+  const streakHint = me.next_streak_badge ? ` لما توصل ${num(me.next_streak_badge)} أيام متتالية تاخد وسام.` : "";
   // The numbers stay folded away until the student asks for them.
   const numbers = !state.showNumbers ? "" : `
     <div class="stats">
@@ -258,9 +255,9 @@ async function viewHome() {
     <div class="card hero">
       <div class="hero-top">${ic("helmet", "xl")}<div class="grow"><span class="hero-kicker">المتسابق</span><h2>${esc(me.name)}</h2></div>
         <div class="hero-streak">${ic("speedometer")}<b>${num(me.streak)}</b><small>يوم متتالي</small></div></div>
-      <div class="row" style="justify-content:space-between"><span>سباق اليوم</span><b>${num(me.today_answers)} / ${num(me.daily_goal)}</b></div>
-      ${track(pct)}
-      <p class="muted">${goalText} · ${streakHint}</p>
+      <div class="goal-head"><b>هدف النهاردة: تجاوب ${num(me.daily_goal)} أسئلة</b><span>${goalNow}</span></div>
+      <div class="progress goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${me.daily_goal}" aria-valuenow="${Math.min(me.today_answers, me.daily_goal)}"><i style="width:${pct}%"></i></div>
+      <p class="muted">${goalText}${streakHint}</p>
     </div>
     ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `
       <div class="row" style="margin-top:6px"><span class="chip gold grow">${esc(c.title)}</span>
@@ -269,7 +266,7 @@ async function viewHome() {
     ${numbers}
     <div class="card"><h3>${ic("medal")}الأوسمة</h3>${me.badges.length
       ? `<div class="badges">${me.badges.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>`
-      : `<p class="muted">لسه مفيش أوسمة. حقق هدف اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>${accountRow()}`;
+      : `<p class="muted">لسه مفيش أوسمة. حقق هدف اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>`;
 }
 
 // ---------------------------------------------------------------- choosing what to solve
@@ -410,7 +407,8 @@ function drawPractice() {
       <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button>${p.auto
         ? `<button class="round" data-action="holdAuto" title="وقّف الانتقال التلقائي">استنى</button>
            <span class="round ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg></span>` : ""}</div>
-      <p class="muted" style="margin-top:8px">هدف اليوم: ${num(Math.min(r.today_answers, r.daily_goal))} / ${num(r.daily_goal)}</p>`;
+      <p class="muted" style="margin-top:8px">${r.today_answers >= r.daily_goal ? `هدف النهاردة اتحقق ✅ (جاوبت ${num(r.today_answers)})`
+        : `هدف النهاردة: جاوبت ${num(r.today_answers)} من ${num(r.daily_goal)}`}</p>`;
   } else if (p.expired) {
     feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. السؤال ده ما اتحسبش، وهيرجعلك تاني.</span></p></div>
       <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button></div>`;
@@ -515,8 +513,7 @@ async function viewNotifications() {
 
 // ---------------------------------------------------------------- teacher
 const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["streaks", "أبطال الستريك"]];
-async function viewTeacher() { await drawTeacher(); app.insertAdjacentHTML("beforeend", accountRow()); }
-async function drawTeacher() {
+async function viewTeacher() {
   const t = state.teacherTab;
   let body = "";
   if (t === "overview") {
