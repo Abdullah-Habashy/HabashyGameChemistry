@@ -110,7 +110,23 @@ function unlockSound() {
     if (audioCtx.state === "suspended") audioCtx.resume();
   } catch (e) { audioCtx = null; }
 }
-// Every sound is made here from plain tones, so there are no audio files to load.
+// Recorded sounds (web/sfx): the engine, the launch, the horn, the gear shift and the quiet crowd behind a run.
+const SFX = {};
+function sfx(name, vol = 0.5) {
+  if (!soundOn) return;
+  try {
+    const a = SFX[name] || (SFX[name] = new Audio(`/static/sfx/${name}.mp3`));
+    a.pause(); a.currentTime = 0; a.volume = vol; a.play().catch(() => {});
+  } catch (e) { /* a missing or blocked sound never stops the run */ }
+}
+let crowd = null;
+function ambience(on) {
+  if (on && soundOn) {
+    crowd = crowd || Object.assign(new Audio("/static/sfx/crowd.mp3"), { loop: true, volume: 0.22 });
+    if (crowd.paused) crowd.play().catch(() => {});
+  } else if (crowd) crowd.pause();
+}
+// Every other sound is made here from plain tones, so there are no audio files to load.
 function tone(freq, at, dur, { type = "triangle", vol = 0.2, to = 0 } = {}) {
   if (!soundOn || !audioCtx) return;
   const t = audioCtx.currentTime + 0.02 + at, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
@@ -178,6 +194,8 @@ const chapterTrack = (id) => "track" + ((Math.max(0, state.me.chapters.findIndex
 const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || FLAG}</svg>`;
 const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
 const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
+// Streak badges are cars, cheapest first: days in a row, name, photo.
+const CARS = [[3, "BMW M4", "car-m4"], [7, "نيسان GT-R", "car-gtr"], [14, "بورش 911", "car-911"], [30, "فيراري", "car-ferrari"], [60, "لامبورجيني", "car-lambo"], [100, "بوجاتي", "car-bugatti"]];
 const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"], ["home", "helmet", "بياناتي"]];
 const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "podium", "الشرف"]];
 
@@ -186,6 +204,7 @@ function drawShell() {
   $("#topbar").hidden = Boolean(state.play);
   // Each tab has its own faded photo behind it; while solving there is none, so nothing pulls the eye from the question.
   document.body.dataset.scene = state.play ? "" : state.view;
+  ambience(Boolean(state.play));
   const rank = $("#top-rank"), today = state.me.role === "student" && state.me.rank_today.rank;
   rank.hidden = !today;
   if (today) rank.innerHTML = `<b>${num(today)}</b>النهاردة`;
@@ -274,7 +293,8 @@ async function viewHome() {
     : `اللي تم النهاردة: ${num(me.today_answers)} من ${num(me.daily_goal)} أسئلة`;
   const goalText = me.goal_met_today ? "خلصت أسئلة اليوم."
     : `فاضلك ${num(left)} ${left === 1 ? "سؤال" : "أسئلة"} عشان تكون خلصت أسئلة اليوم.`;
-  const streakHint = me.next_streak_badge ? ` لما توصل ${num(me.next_streak_badge)} أيام متتالية تاخد وسام.` : "";
+  const streakHint = me.next_streak_badge ? ` لما توصل ${num(me.next_streak_badge)} ${me.next_streak_badge > 10 ? "يوم متتالي" : "أيام متتالية"} تكسب ${(CARS.find((c) => c[0] === me.next_streak_badge) || [0, "وسام"])[1]}.` : "";
+  const owned = new Set(me.badges.map((b) => b.code)), combos = me.badges.filter((b) => !b.code.startsWith("streak"));
   // The numbers stay folded away until the student asks for them.
   const numbers = !state.showNumbers ? "" : `
     <div class="stats">
@@ -304,9 +324,11 @@ async function viewHome() {
       <button class="btn small gold" data-action="shareTitle" data-title="${esc(c.title)}" data-chapter="${esc(c.name)}" data-correct="${c.correct}">شارك اللقب</button></div>`).join("")}</div>` : ""}
     <button class="btn ghost block fold" data-action="toggleNumbers" aria-expanded="${Boolean(state.showNumbers)}">${ic("speedometer")}أرقامي<span class="caret">${state.showNumbers ? "▴" : "▾"}</span></button>
     ${numbers}
-    <div class="card"><h3>${ic("medal")}الأوسمة</h3>${me.badges.length
-      ? `<div class="badges">${me.badges.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>`
-      : `<p class="muted">لسه مفيش أوسمة. خلّص أسئلة اليوم ${num(3)} أيام متتالية، أو جاوب ${num(5)} أسئلة جديدة صح ورا بعض.</p>`}</div>`;
+    <div class="card"><h3>${ic("medal")}جراج الأوسمة</h3>
+      <p class="muted">كل ما أيامك المتتالية تزيد، تكسب عربية أغلى.</p>
+      <div class="garage">${CARS.map(([days, name, img]) => { const got = owned.has("streak" + days);
+        return `<div class="car ${got ? "" : "locked"}"><img src="/static/img/${img}.jpg" alt="" loading="lazy"><b>${name}</b><small>${got ? "معاك ✅ · " : ""}${num(days)} ${days > 10 ? "يوم متتالي" : "أيام متتالية"}</small></div>`; }).join("")}</div>
+      ${combos.length ? `<div class="badges" style="margin-top:12px">${combos.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>` : ""}</div>`;
 }
 
 // ---------------------------------------------------------------- choosing what to solve
@@ -345,7 +367,7 @@ function drawStart() {
   const box = $("#start-box");
   if (!box) return;
   const me = state.me;
-  box.innerHTML = !state.startOpen ? `<button class="btn engine" data-action="openStart" title="ابدأ الحل">${ic("power")}<span>ابدأ</span></button>`
+  box.innerHTML = !state.startOpen ? `<button class="btn engine" data-action="openStart" title="ابدأ الحل">${ic("speedometer")}<span>ابدأ</span></button>`
     : `<div class="picks two"><button class="btn big" data-action="startPractice">ابدأ عادي</button>
         <div class="timed-col"><button class="btn big line" data-action="startTimed">${ic("lights")}ابدأ بوقت</button>
           <p class="note">لو بدأت بوقت: ${num(me.timed_seconds)} ثانية لكل سؤال، والإجابة الصح بـ ${num(me.timed_points)} نقطة بدل نقطة.</p></div></div>`;
@@ -399,7 +421,7 @@ function tickQuestion() {
   const p = state.play, el = $("#q-timer");
   if (!p || !p.question || p.result || p.expired) return;
   const left = Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000));
-  if (el) { el.innerHTML = lightsBody(left); el.classList.toggle("low", left <= 5); }
+  if (el) { el.innerHTML = lightsBody(left); el.classList.toggle("low", left <= 5); el.classList.toggle("mid", left > 5 && left <= state.me.timed_seconds * 2 / 3); }
   // An answer already on its way to the server is judged there, not cut off here.
   if (left > 0 && left <= 5 && left !== p.ticked) { p.ticked = left; playTick(); }
   if (left <= 0 && !p.busy) { p.expired = true; p.log.push("out"); playBrake(); stopPlayTimers(); drawPractice(); }
@@ -411,22 +433,37 @@ function lightsBody(left) {
   const lit = Math.ceil(LAMPS * left / state.me.timed_seconds);
   return Array.from({ length: LAMPS }, (_, k) => `<i class="${k < lit ? "on" : ""}"></i>`).join("") + `<b>${num(left)}</b>`;
 }
-// "Start with time" opens like a race start: five red lamps come on one by one, then all go out and the first question appears.
+// "Start with time" opens with a traffic light: red, yellow, then green and off it goes.
 let gridTimer = null;
 function gridStart(go) {
   const m = $("#modal");
-  m.innerHTML = `<div class="grid-start"><div class="grid-lamps">${"<i></i>".repeat(LAMPS)}</div><p>استعد… أول ما اللمبات تطفي ابدأ</p></div>`;
+  m.innerHTML = `<div class="signal"><i class="r"></i><i class="y"></i><i class="g"></i></div>`;
   m.hidden = false;
   let k = 0;
   clearTimeout(gridTimer);
   const step = () => {
-    const lamps = m.querySelectorAll(".grid-lamps i");
+    const lamps = m.querySelectorAll(".signal i");
     if (m.hidden || !lamps.length) return;   // closed by a tap outside: the start is called off
-    if (k < LAMPS) { lamps[k].classList.add("on"); playLamp(); k += 1; gridTimer = setTimeout(step, k < LAMPS ? 550 : 900); }
-    else { closeModal(); playGo(); go(); }
+    if (k === 3) { closeModal(); return go(); }
+    lamps.forEach((l, n) => l.classList.toggle("on", n === k));
+    if (k < 2) playLamp(); else playGo();
+    k += 1; gridTimer = setTimeout(step, k === 3 ? 450 : 750);
   };
   step();
 }
+// Pressing a start button: the car takes off and the screen rushes forward into the first question.
+function launch(go) {
+  sfx("launch", 0.45);
+  document.body.classList.add("launching");
+  setTimeout(() => {
+    document.body.classList.remove("launching");
+    go();
+    app.classList.add("arrive"); setTimeout(() => app.classList.remove("arrive"), 600);
+  }, 420);
+}
+// Right answers in a row shift the gears up; it changes nothing in the score.
+const gearOf = (combo) => 1 + [3, 5, 8, 12, 17].filter((n) => combo >= n).length;
+const LAP = 10;
 function holdAuto() {
   const p = state.play;
   if (!p || !p.auto) return;
@@ -439,13 +476,15 @@ function drawPractice() {
   const back = p.source === "mistakes" ? "mistakes" : "play";
   const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${back}">→ رجوع</button>
     <span class="grow muted">اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">${ic("piston", "sm")}${num(p.combo)} متتالية</span>` : ""}</span>
+    <span class="gear" title="الغيار بيعلى مع الصح ورا بعض"><small>غيار</small><b>${num(gearOf(p.combo))}</b></span>
     ${p.timed && q && !p.result && !p.expired ? `<span class="q-timer" id="q-timer" title="الوقت الباقي للسؤال">${lightsBody(Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)))}</span>` : ""}</div>`;
   // How much of the chosen questions is finished, drawn as a line and not as text.
   const finished = Math.min(p.total, p.base + p.done);
   const bar = p.total ? `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${finished}"
     aria-label="خلصت ${finished} من ${p.total} سؤال"><i style="width:${100 * finished / p.total}%"></i></div>` : "";
-  // The last answers of this run, one short mark each: right, wrong, or out of time; white is the question on screen.
-  const live = Boolean(q) && !p.result && !p.expired, recent = p.log.slice(live ? -9 : -10);
+  // The answers of the current lap (ten questions), one short mark each: right, wrong, or out of time; white is the question on screen.
+  const live = Boolean(q) && !p.result && !p.expired, n = p.log.length;
+  const recent = p.log.slice(live ? Math.floor(n / LAP) * LAP : Math.floor(Math.max(0, n - 1) / LAP) * LAP);
   const sectors = `<div class="sectors" aria-hidden="true">${recent.map((s) => `<i class="${s}"></i>`).join("")}${live ? `<i class="now"></i>` : ""}${"<i></i>".repeat(10 - recent.length - (live ? 1 : 0))}</div>`;
   if (!q) {
     const none = p.done === 0;
@@ -473,14 +512,14 @@ function drawPractice() {
       : `<p class="why">${p.chosen >= 0 ? `<b class="x" aria-label="إجابة غلط">✕</b>` : ""}<span>${why}</span></p>`;
     feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}">${body}${eqLines(r.equations)}
       ${r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("")}</div>
-      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button>${p.auto
+      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <span class="up">▲</span></button>${p.auto
         ? `<button class="round" data-action="holdAuto" title="وقّف الانتقال التلقائي">استنى</button>
            <span class="round ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg></span>` : ""}</div>
       <p class="muted" style="margin-top:8px">${r.today_answers >= r.daily_goal ? `اللي تم النهاردة: ${num(r.today_answers)} سؤال ✅ خلصت أسئلة اليوم`
         : `اللي تم النهاردة: ${num(r.today_answers)} من ${num(r.daily_goal)} أسئلة`}</p>`;
   } else if (p.expired) {
     feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. السؤال ده ما اتحسبش، وهيرجعلك تاني.</span></p></div>
-      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button></div>`;
+      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <span class="up">▲</span></button></div>`;
   }
   app.innerHTML = header + `<div class="card">
     <span class="chip">${esc(q.chapter || "")}</span> ${q.lesson ? `<span class="chip gold">${esc(q.lesson)}</span>` : ""}
@@ -497,6 +536,9 @@ function mistakeScope() {
 }
 async function viewMistakes() {
   state.mList = await api("/api/mistakes");
+  // Nothing is picked at first: the student taps "الكل" or the topics they want.
+  state.mChapters.clear();
+  state.mOff = new Set(state.mList.map((m) => topicKey(m.chapter_id, m.lesson)));
   drawMistakes(true);
 }
 function drawMistakes(pop) {
@@ -504,7 +546,7 @@ function drawMistakes(pop) {
   const lessons = new Map();
   for (const m of inChapters) lessons.set(topicKey(m.chapter_id, m.lesson), m.lesson);
   const has = new Set(state.mList.map((m) => m.chapter_id));
-  const lessonPicks = lessons.size < 2 ? "" : `<div class="picks topics-area">${[...lessons].map(([key, lesson]) =>
+  const lessonPicks = !lessons.size ? "" : `<div class="picks topics-area">${[...lessons].map(([key, lesson]) =>
       pick("toggleMTopic", key, esc(shortLesson(lesson)), !state.mOff.has(key), `title="${esc(lesson)}"`)).join("")}</div>
     <div class="row"><button class="link" data-action="mAll">الكل</button><button class="link" data-action="mNone">ولا واحد</button></div>`;
   const groups = state.me.chapters.map((c) => {
@@ -680,14 +722,14 @@ const ACTIONS = {
   closeModal,
   goFirst: () => go(state.me.role === "teacher" ? "teacher" : "play"),
   openToday: () => { state.board = "d"; go("boards"); },
-  toggleSound: () => { soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); } },
+  toggleSound: () => { soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); } ambience(Boolean(state.play)); },
   boardTab: (el) => { state.board = el.dataset.tab; viewBoards().catch(fail); },
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
   shareTitle: (el) => shareTitle(el).catch(fail),
   shareSend: () => shareSend().catch(fail),
-  openStart: () => { state.startOpen = true; drawStart(); },
-  startPractice: () => startPlay("new"),
-  startTimed: () => { unlockSound(); gridStart(() => startPlay("new", null, true)); },
+  openStart: () => { unlockSound(); sfx("ignite", 0.45); state.startOpen = true; drawStart(); },
+  startPractice: () => { unlockSound(); launch(() => startPlay("new")); },
+  startTimed: () => { unlockSound(); gridStart(() => launch(() => startPlay("new", null, true))); },
   holdAuto,
   startMistakes: () => {
     const { picked } = mistakeScope();
@@ -701,7 +743,7 @@ const ACTIONS = {
     if (!p || p.result || p.busy) return;
     if (p.expired) return;
     p.busy = true; p.chosen = Number(el.dataset.k);
-    const took = Date.now() - p.shownAt;
+    const took = Date.now() - p.shownAt, before = p.combo;
     unlockSound();
     try {
       const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen, timed: p.timed });
@@ -712,7 +754,12 @@ const ACTIONS = {
       p.fastNow = Boolean(p.timed && r.correct && (!p.bestMs || took < p.bestMs));
       if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
       p.log.push(p.fastNow ? "fast" : r.correct ? "ok" : "no");
-      if (r.correct) playChime(r.combo); else playBrake();
+      if (r.correct) playChime(r.combo); else if (p.chosen !== -1) sfx("horn", 0.16);
+      if (gearOf(r.combo) > gearOf(before)) sfx("shift", 0.35);
+      if (p.log.length % LAP === 0) {
+        const lap = p.log.slice(-LAP).filter((x) => x === "ok" || x === "fast").length;
+        toast(`لفة ${num(p.lapBase + p.log.length / LAP)}: ${num(lap)} صح من ${num(LAP)}`);
+      }
       const shown = r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind));
       shown.forEach((ev) => toast(ev.text, "gold"));
       if (shown.some((ev) => ev.kind !== "goal")) playFanfare(0.75);
@@ -729,7 +776,8 @@ const ACTIONS = {
   pickChapter: (el) => { const id = Number(el.dataset.v); state.chapterId = state.chapterId === id ? 0 : id; state.topics.clear(); drawPlayPicks(); },
   toggleTopic: (el) => { const k = el.dataset.v; if (!state.topics.delete(k)) state.topics.add(k); drawPlayPicks(); },
   toggleNumbers: () => { state.showNumbers = !state.showNumbers; viewHome().catch(fail); },
-  toggleMChapter: (el) => { const id = Number(el.dataset.v); if (!state.mChapters.delete(id)) state.mChapters.add(id); drawMistakes(false); },
+  toggleMChapter: (el) => { const id = Number(el.dataset.v); if (!state.mChapters.delete(id)) { state.mChapters.add(id); for (const m of state.mList) if (m.chapter_id === id) state.mOff.delete(topicKey(m.chapter_id, m.lesson)); }
+    drawMistakes(false); },
   toggleMTopic: (el) => { const k = el.dataset.v; if (!state.mOff.delete(k)) state.mOff.add(k); drawMistakes(false); },
   mAll: () => { state.mOff.clear(); drawMistakes(false); },
   mNone: () => { for (const m of mistakeScope().inChapters) state.mOff.add(topicKey(m.chapter_id, m.lesson)); drawMistakes(false); },
@@ -744,7 +792,7 @@ const ACTIONS = {
     const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
     const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
     localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
-      base: p.base + p.done, timed: p.timed, log: p.log.slice(-10), bestMs: p.bestMs, label, why, until: why === "tomorrow" ? next.getTime() : null }));
+      base: p.base + p.done, timed: p.timed, log: p.log.slice(Math.floor(p.log.length / LAP) * LAP), lapBase: p.lapBase + Math.floor(p.log.length / LAP), bestMs: p.bestMs, label, why, until: why === "tomorrow" ? next.getTime() : null }));
     closeModal(); stopPlayTimers(); state.play = null;
     toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
     go("play");
@@ -787,7 +835,7 @@ function startPlay(source, saved = null, timed = false) {
   }
   stopPlayTimers();
   state.play = { source, chapterId, topics, total, base, timed, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null,
-    busy: false, expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [], bestMs: (saved && saved.bestMs) || 0, fastNow: false };
+    busy: false, expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [], bestMs: (saved && saved.bestMs) || 0, fastNow: false, lapBase: (saved && saved.lapBase) || 0 };
   state.view = source === "mistakes" ? "mistakes" : "play";
   drawShell(); window.scrollTo(0, 0);
   loadQuestion().catch(fail);
