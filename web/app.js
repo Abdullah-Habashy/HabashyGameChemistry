@@ -147,13 +147,22 @@ function playChime(combo = 1) {
   sfx("ding", 0.3, Math.pow(2, Math.min(Math.max(combo, 1) - 1, 7) / 12));
 }
 // A wrong answer or time running out: a short low braking sound.
-const playBrake = () => tone(230, 0, 0.3, { type: "sawtooth", vol: 0.12, to: 70 });
-const playTick = () => tone(1300, 0, 0.05, { type: "square", vol: 0.06 });
-const playLamp = () => tone(440, 0, 0.14, { type: "square", vol: 0.1 });
-const playGo = () => tone(880, 0, 0.5, { type: "square", vol: 0.1 });
+const playBrake = () => sfx("brake", 0.1);
+const playTick = () => sfx("tick", 0.25);
+const playLamp = () => sfx("beep", 0.28);
+const playGo = () => sfx("beep", 0.32, 1.5);
 // A title or a badge: the finish-flag fanfare.
-function playFanfare(at = 0) {
-  [[523.3, 0, 0.16], [659.3, 0.14, 0.16], [784, 0.28, 0.16], [1046.5, 0.42, 0.7], [784, 0.42, 0.7], [1318.5, 0.42, 0.7]].forEach(([f, t, d]) => tone(f, at + t, d, { vol: 0.16 }));
+function playFanfare(at = 0) { setTimeout(() => sfx("cheer", 0.3), at * 1000); }
+// Winning a car: a full card with its photo instead of a passing line.
+function celebrateCar(days) {
+  const c = CARS.find((x) => x[0] === days);
+  if (!c) return false;
+  holdAuto();
+  modal(`<div class="win-car"><span class="hero-kicker">عربية جديدة في الجراج</span>
+    <img src="/static/img/${c[2]}.jpg" alt=""><h2>مبروك! كسبت ${c[1]}</h2>
+    <p class="muted">${num(days)} ${days > 10 ? "يوم متتالي" : "أيام متتالية"} من غير ما تفوّت يوم</p>
+    <button class="btn big block" data-action="closeModal">يلا نكمّل</button></div>`);
+  return true;
 }
 
 function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="box">${html}</div>`; m.hidden = false; }
@@ -198,6 +207,8 @@ const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "
 const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
 // Streak badges are cars, cheapest first: days in a row, name, photo.
 const CARS = [[3, "BMW M4", "car-m4"], [7, "نيسان GT-R", "car-gtr"], [14, "بورش 911", "car-911"], [30, "فيراري", "car-ferrari"], [60, "لامبورجيني", "car-lambo"], [100, "بوجاتي", "car-bugatti"]];
+// Cups for right answers in a row.
+const COMBOS = [[5, "انطلاقة قوية"], [10, "لفة مثالية"], [25, "أسرع لفة"], [50, "بطل الحلبة"]];
 // The car a student has reached, shown beside the name on the boards.
 const carTag = (days) => { const c = CARS.find((x) => x[0] === days); return c ? ` <img class="row-car" src="/static/img/${c[2]}.jpg" alt="${c[1]}" title="${c[1]}">` : ""; };
 const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"], ["home", "helmet", "بياناتي"]];
@@ -252,7 +263,7 @@ function showAuth(tab = "login", error = "") {
   $("#topbar").hidden = true; $("#nav").hidden = true;
   const reg = tab === "register";
   app.innerHTML = `<div class="auth">
-    <div class="auth-hero"><div class="auth-art">${ic("flags")}</div>
+    <div class="auth-hero"><div class="auth-art"><img src="/static/img/driver.webp" alt=""></div>
       <h1>حلبة الكيمياء</h1>
       <p class="sub">حل أسرع، اتقدّم في الترتيب، واكسب لقب الباب</p></div>
     <div class="card">
@@ -298,7 +309,7 @@ async function viewHome() {
   const goalText = me.goal_met_today ? "خلصت أسئلة اليوم."
     : `فاضلك ${num(left)} ${left === 1 ? "سؤال" : "أسئلة"} عشان تكون خلصت أسئلة اليوم.`;
   const streakHint = me.next_streak_badge ? ` لما توصل ${num(me.next_streak_badge)} ${me.next_streak_badge > 10 ? "يوم متتالي" : "أيام متتالية"} تكسب ${(CARS.find((c) => c[0] === me.next_streak_badge) || [0, "وسام"])[1]}.` : "";
-  const owned = new Set(me.badges.map((b) => b.code)), combos = me.badges.filter((b) => !b.code.startsWith("streak"));
+  const owned = new Set(me.badges.map((b) => b.code));
   // The numbers stay folded away until the student asks for them.
   const numbers = !state.showNumbers ? "" : `
     <div class="stats">
@@ -333,7 +344,8 @@ async function viewHome() {
       <p class="muted">كل ما أيامك المتتالية تزيد، تكسب عربية أغلى.</p>
       <div class="garage">${CARS.map(([days, name, img]) => { const got = owned.has("streak" + days);
         return `<div class="car ${got ? "" : "locked"}"><img src="/static/img/${img}.jpg" alt="" loading="lazy"><b>${name}</b><small>${got ? "معاك ✅ · " : "🔒 "}${num(days)} ${days > 10 ? "يوم متتالي" : "أيام متتالية"}</small></div>`; }).join("")}</div>
-      ${combos.length ? `<div class="badges" style="margin-top:12px">${combos.map((b) => `<span class="chip gold">${ic("medal", "sm")}${esc(b.label)}</span>`).join("")}</div>` : ""}</div>`;
+      <h3 style="margin-top:16px">${ic("trophy")}كؤوس الصح ورا بعض</h3>
+      <div class="cups">${COMBOS.map(([n, name]) => `<div class="cup ${owned.has("combo" + n) ? "" : "locked"}">${ic("trophy", "lg")}<b>${name}</b><small>${owned.has("combo" + n) ? "معاك ✅ · " : "🔒 "}${num(n)} صح ورا بعض</small></div>`).join("")}</div></div>`;
 }
 
 // ---------------------------------------------------------------- choosing what to solve
@@ -631,7 +643,7 @@ async function viewNotifications() {
 }
 
 // ---------------------------------------------------------------- teacher
-const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["streaks", "أبطال الستريك"]];
+const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["streaks", "أبطال الالتزام"]];
 async function viewTeacher() {
   const t = state.teacherTab;
   let body = "";
@@ -666,9 +678,9 @@ async function viewTeacher() {
       : `<div class="card empty">مفيش بلاغات مفتوحة.</div>`;
   } else {
     const rows = await api("/api/teacher/streaks");
-    body = `<p class="muted">الطلاب أصحاب السلاسل الجارية (3 أيام متتالية أو أكثر) — المرشحون لجوائز الالتزام.</p><div class="card">` +
-      (rows.length ? `<table><tr><th>الطالب</th><th>الموبايل</th><th>السلسلة الحالية</th><th>أفضل سلسلة</th></tr>${rows.map((r) =>
-        `<tr><td>${esc(r.name)}</td><td dir="ltr">${esc(r.phone)}</td><td>🔥 ${num(r.streak)}</td><td>${num(r.best_streak)}</td></tr>`).join("")}</table>`
+    body = `<p class="muted">الطلاب اللي مكمّلين ٣ أيام متتالية أو أكتر — المرشحون لجوائز الالتزام.</p><div class="card">` +
+      (rows.length ? `<table><tr><th>الطالب</th><th>الموبايل</th><th>أيام متتالية دلوقتي</th><th>أعلى رقم وصله</th></tr>${rows.map((r) =>
+        `<tr><td>${esc(r.name)}</td><td dir="ltr">${esc(r.phone)}</td><td>${num(r.streak)}${carTag(Math.max(0, ...CARS.map((c) => c[0]).filter((d) => d <= r.best_streak)))}</td><td>${num(r.best_streak)}</td></tr>`).join("")}</table>`
         : `<div class="empty">لسه مفيش طالب وصل 3 أيام متتالية.</div>`) + `</div>`;
   }
   app.innerHTML = pageHead("mechanic", "غرفة المدرس", "متابعة الطلاب وبنك الأسئلة") + `<div class="tabs">${TEACHER_TABS.map(([k, label]) => `<button class="${k === t ? "on" : ""}" data-action="teacherTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
@@ -680,7 +692,7 @@ async function viewTeacher() {
 async function shareTitle(el) {
   const { title, chapter, correct } = el.dataset;
   modal(`<canvas id="share-canvas" width="1080" height="1080"></canvas>
-    <div class="row wrap"><button class="btn grow" data-action="shareSend">مشاركة</button>
+    <div class="row wrap share-row"><button class="btn grow" data-action="shareSend">مشاركة</button>
     <a class="btn ghost grow" id="share-download" download="chemistry-title.png" style="text-align:center;text-decoration:none">تحميل الصورة</a>
     <button class="btn ghost" data-action="closeModal">إغلاق</button></div>`);
   try { await document.fonts.load('700 80px "IBM Plex Sans Arabic"'); await document.fonts.load('400 40px "IBM Plex Sans Arabic"'); } catch (e) { /* fallback font */ }
@@ -793,7 +805,12 @@ const ACTIONS = {
         toast(`لفة ${num(p.lapBase + p.log.length / LAP)}: ${num(lap)} صح من ${num(LAP)}`);
       }
       const shown = r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind));
-      shown.forEach((ev) => toast(ev.text, "gold"));
+      shown.forEach((ev) => {
+        const code = ev.code || "";
+        if (code.startsWith("streak") && celebrateCar(Number(code.slice(6)))) return;
+        const cup = code.startsWith("combo") && COMBOS.find((x) => x[0] === Number(code.slice(5)));
+        toast(cup ? `كاس جديد: ${cup[1]} (${num(cup[0])} صح ورا بعض)` : ev.text, "gold");
+      });
       if (shown.some((ev) => ev.kind !== "goal")) playFanfare(0.75);
       // A right answer moves on by itself after a short wait; a wrong one waits for the student to read why.
       if (r.correct) {

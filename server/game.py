@@ -134,13 +134,23 @@ def _notify(conn, user_id: int, kind: str, text: str, now: int) -> None:
     )
 
 
+def _days_text(streak: int) -> str:
+    """The run of days said the way a person would say it, in Arabic digits."""
+    n = str(streak).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    if streak <= 1:
+        return "ده أول يوم ليك، كمّل بكره"
+    if streak == 2:
+        return "بقالك يومين متتاليين"
+    return f"بقالك {n} أيام متتالية" if streak <= 10 else f"بقالك {n} يوم متتالي"
+
+
 def _award_badge(conn, user_id: int, code: str, label: str, now: int, events: list) -> None:
     cur = conn.execute(
         "INSERT OR IGNORE INTO badges(user_id, code, label, ts) VALUES(?,?,?,?)", (user_id, code, label, now)
     )
     if cur.rowcount:
         _notify(conn, user_id, "badge", f"حصلت على وسام: {label}", now)
-        events.append({"kind": "badge", "text": f"وسام جديد: {label}"})
+        events.append({"kind": "badge", "text": f"وسام جديد: {label}", "code": code})
 
 
 def _bump_counts(conn, user_id: int, now: int, points: float = 1) -> None:
@@ -203,7 +213,7 @@ def _record_activity(conn, user: sqlite3.Row, now: int, events: list) -> None:
         "UPDATE users SET streak=?, best_streak=MAX(best_streak, ?), last_goal_day=? WHERE id=?",
         (streak, streak, day, user["id"]),
     )
-    events.append({"kind": "goal", "text": f"خلصت أسئلة اليوم! بقالك {streak} يوم متتالي"})
+    events.append({"kind": "goal", "text": f"خلصت أسئلة اليوم! {_days_text(streak)}"})
     if streak in config.STREAK_MILESTONES:
         _award_badge(conn, user["id"], f"streak{streak}", config.STREAK_MILESTONES[streak], now, events)
 
