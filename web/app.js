@@ -474,9 +474,10 @@ function launch(go) {
   document.body.classList.add("launching");
   setTimeout(() => {
     document.body.classList.remove("launching");
+    document.body.classList.add("landing"); app.classList.add("arrive");
     go();
-    app.classList.add("arrive"); setTimeout(() => app.classList.remove("arrive"), 600);
-  }, 420);
+    setTimeout(() => { document.body.classList.remove("landing"); app.classList.remove("arrive"); }, 520);
+  }, 300);
 }
 // Right answers in a row shift the gears up; it changes nothing in the score.
 const gearOf = (combo) => 1 + [3, 5, 8, 12, 17].filter((n) => combo >= n).length;
