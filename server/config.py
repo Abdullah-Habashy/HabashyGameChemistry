@@ -21,6 +21,11 @@ TITLE_MIN = int(os.environ.get("HG_TITLE_MIN", "5"))
 # Correct answers on different days needed to clear a question from the mistakes notebook.
 NOTEBOOK_CLEAR_DAYS = 2
 
+# "Start with a timer": seconds allowed per question, and what a correct answer is worth there.
+TIMED_SECONDS = int(os.environ.get("HG_TIMED_SECONDS", "30"))
+TIMED_GRACE_SECONDS = 5
+TIMED_POINTS = 1.5
+
 EXAM_SECONDS_PER_QUESTION = int(os.environ.get("HG_EXAM_SECONDS", "60"))
 EXAM_GRACE_SECONDS = 20
 EXAM_SIZES = (10, 20, 30)

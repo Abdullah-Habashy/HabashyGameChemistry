@@ -1,8 +1,8 @@
 "use strict";
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
-const state = { me: null, view: "play", chapterId: 0, board: "d", teacherTab: "overview", play: null, exam: null,
-  topics: new Set(), topicList: [], examOpen: false, examSize: 10, showNumbers: false,
+const state = { me: null, view: "play", chapterId: 0, board: "d", teacherTab: "overview", play: null,
+  topics: new Set(), topicList: [], startOpen: false, showNumbers: false,
   mList: [], mChapters: new Set(), mOff: new Set() };
 
 // ---------------------------------------------------------------- helpers
@@ -159,11 +159,7 @@ function drawShell() {
 async function refreshMe() { state.me = await api("/api/me"); }
 
 async function go(view) {
-  if (state.exam && state.exam.running && view !== "exam") {
-    if (!confirm("لو خرجت دلوقتي الامتحان هيتلغي ومش هيتحسب. تخرج؟")) return;
-    stopExamTimer();
-    state.exam = null;
-  }
+  stopPlayTimers();
   state.view = view;
   window.scrollTo(0, 0);
   try {
@@ -218,9 +214,9 @@ function showAuth(tab = "login", error = "") {
 function rankLine(r, label) {
   if (!r.rank) return `<p><b>${label}:</b> لسه ما حلّتش أسئلة جديدة صح. ابدأ دلوقتي وادخل اللوحة!</p>`;
   const tail = r.above
-    ? `فاضلك <b>${num(r.above.need)}</b> ${r.above.need === 1 ? "إجابة صحيحة" : "إجابات صحيحة"} وتعدّي <b>${esc(r.above.name)}</b>`
+    ? `فاضلك <b>${num(r.above.need)}</b> نقطة وتعدّي <b>${esc(r.above.name)}</b>`
     : `أنت المتصدر ${ic("medal", "sm")} حافظ على مكانك`;
-  return `<p><b>${label}:</b> ترتيبك <b>${num(r.rank)}</b> بـ ${num(r.correct)} إجابة صحيحة — ${tail}</p>`;
+  return `<p><b>${label}:</b> ترتيبك <b>${num(r.rank)}</b> بـ ${num(r.correct)} نقطة — ${tail}</p>`;
 }
 
 async function viewHome() {
@@ -299,14 +295,15 @@ function drawPlayPicks() {
   box.innerHTML = `<div class="picks four">${state.me.chapters.map((c) => chapterPick("pickChapter", c, c.id === state.chapterId)).join("")}</div>
     <div class="picks topics-area">${topics}</div>`;
 }
-function drawExamBox() {
-  const box = $("#exam-box");
+// One Start button; tapping it asks how: plain, or against the clock for a bigger score.
+function drawStart() {
+  const box = $("#start-box");
   if (!box) return;
-  box.hidden = !state.examOpen;
-  if (!state.examOpen) return;
-  box.innerHTML = `<p class="muted">وضع الامتحان بوقت محدد (دقيقة لكل سؤال)، والأسئلة كلها في صفحة واحدة مش سؤال سؤال، والنتيجة في الآخر.</p>
-    <div class="picks three">${state.me.exam_sizes.map((n) => pick("pickExamSize", n, `<b>${num(n)}</b><small>سؤال</small>`, n === state.examSize)).join("")}</div>
-    <button class="btn block gold" data-action="startExam">ابدأ الامتحان</button>`;
+  const me = state.me;
+  box.innerHTML = !state.startOpen ? `<button class="btn big block" data-action="openStart">ابدأ</button>`
+    : `<div class="picks two"><button class="btn big" data-action="startPractice">ابدأ عادي</button>
+        <button class="btn big gold" data-action="startTimed">ابدأ بوقت</button></div>
+      <p class="note">ابدأ بوقت: ${num(me.timed_seconds)} ثانية لكل سؤال، والإجابة الصح بـ ${num(me.timed_points)} نقطة بدل نقطة.</p>`;
 }
 
 // A paused run is kept on this device, so the student can come back to the same choice later.
@@ -324,10 +321,9 @@ async function viewPlay() {
   const paused = loadPause();
   app.innerHTML = `${paused ? pauseCard(paused) : ""}
     <div class="card"><h2>${ic("track")}اختر الحلبة</h2><div id="play-picks"></div>
-      <div class="row start-row"><button class="btn big grow" data-action="startPractice">ابدأ</button>
-        <button class="link" data-action="toggleExam">وضع الامتحان</button></div>
-      <div id="exam-box" hidden></div></div>`;
-  drawPlayPicks(); drawExamBox();
+      <div class="start-row" id="start-box"></div></div>`;
+  state.startOpen = false;
+  drawPlayPicks(); drawStart();
   state.topicList = await api("/api/topics");
   // Only topics of the chosen chapter may stay picked: others would silently widen the choice.
   const known = new Set(state.topicList.flatMap((c) => c.topics.map((t) => topicKey(c.id, t.lesson))));
@@ -338,10 +334,33 @@ async function viewPlay() {
 // ---------------------------------------------------------------- solving, one question at a time
 async function loadQuestion() {
   const p = state.play;
-  const data = await api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen, topics: p.topics });
+  stopPlayTimers();
+  const data = await api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen, topics: p.topics, timed: p.timed });
+  if (state.play !== p) return;
   p.question = data.question;
-  p.result = null;
+  p.result = null; p.expired = false; p.auto = false;
   if (p.question) p.seen.push(p.question.id);
+  if (p.question && p.timed) { p.endsAt = Date.now() + state.me.timed_seconds * 1000; questionTick = setInterval(tickQuestion, 250); }
+  drawPractice();
+}
+
+// Two clocks while solving: the limit of a timed question, and the short wait before moving on after a right answer.
+const AUTO_NEXT_MS = 2000;
+let questionTick = null, autoNext = null;
+function stopPlayTimers() { clearInterval(questionTick); clearTimeout(autoNext); questionTick = null; autoNext = null; }
+function tickQuestion() {
+  const p = state.play, el = $("#q-timer");
+  if (!p || !p.question || p.result || p.expired) return;
+  const left = Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000));
+  if (el) { $("b", el).textContent = num(left); el.classList.toggle("low", left <= 5); }
+  // An answer already on its way to the server is judged there, not cut off here.
+  if (left <= 0 && !p.busy) { p.expired = true; stopPlayTimers(); drawPractice(); }
+}
+// Stops the automatic move to the next question, e.g. when the student wants to read or report.
+function holdAuto() {
+  const p = state.play;
+  if (!p || !p.auto) return;
+  clearTimeout(autoNext); autoNext = null; p.auto = false;
   drawPractice();
 }
 
@@ -350,8 +369,7 @@ function drawPractice() {
   const back = p.source === "mistakes" ? "mistakes" : "play";
   const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${back}">→ رجوع</button>
     <span class="grow muted">اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">${ic("piston", "sm")}${num(p.combo)} متتالية</span>` : ""}</span>
-    <span class="counter ${p.justCounted ? "bump" : ""}" title="رصيدك اليوم في لوحة الشرف">${ic("trophy", "sm")}<b>${num(p.score)}</b><small>اليوم</small>${p.justCounted ? `<i class="plus-one">+1</i>` : ""}</span></div>`;
-  p.justCounted = false;
+    ${p.timed && q && !p.result && !p.expired ? `<span class="q-timer" id="q-timer" title="الوقت الباقي للسؤال">${ic("lights", "sm")}<b>${num(Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)))}</b></span>` : ""}</div>`;
   // How much of the chosen questions is finished, drawn as a line and not as text.
   const finished = Math.min(p.total, p.base + p.done);
   const bar = p.total ? `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${finished}"
@@ -370,68 +388,30 @@ function drawPractice() {
   const options = q.options.map((o) => {
     let cls = "";
     if (r) { if (o.k === r.correct_choice) cls = "right"; else if (o.k === p.chosen) cls = "wrong"; }
-    return `<button class="opt ${cls}" data-action="answer" data-k="${o.k}" ${r || p.busy ? "disabled" : ""}>${optBody(o.text, o.graph)}</button>`;
-  }).join("");
+    return `<button class="opt ${cls}" data-action="answer" data-k="${o.k}" ${r || p.busy || p.expired ? "disabled" : ""}>${optBody(o.text, o.graph)}</button>`;
+  }).join("") + (r || p.expired ? "" : `<button class="opt unsure" data-action="answer" data-k="-1" ${p.busy ? "disabled" : ""}>مش عارف</button>`);
   let feedback = "";
   if (r) {
-    feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}"><h3>${r.correct ? "✅ إجابة صحيحة" : "❌ إجابة خاطئة"}</h3>
-      ${r.explanation ? `<p>${fmt(r.explanation)}</p>` : ""}${eqLines(r.equations)}
+    const points = r.points > 1 ? ` <span class="chip gold">+${num(r.points)} نقطة</span>` : "";
+    // A wrong answer needs no headline: the mark sits beside the line that explains it.
+    const why = r.explanation ? fmt(r.explanation) : (r.correct ? "" : "الإجابة الصح متعلّمة بالأخضر.");
+    const body = r.correct ? `<h3>✅ إجابة صحيحة${points}</h3>${why ? `<p>${why}</p>` : ""}`
+      : `<p class="why">${p.chosen >= 0 ? `<b class="x" aria-label="إجابة غلط">✕</b>` : ""}<span>${why}</span></p>`;
+    feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}">${body}${eqLines(r.equations)}
       ${r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("")}</div>
-      <div class="row"><button class="btn grow" data-action="nextQuestion">السؤال التالي ←</button></div>
+      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button>${p.auto
+        ? `<button class="round" data-action="holdAuto" title="وقّف الانتقال التلقائي">استنى</button>
+           <span class="round ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg></span>` : ""}</div>
       <p class="muted" style="margin-top:8px">هدف اليوم: ${num(Math.min(r.today_answers, r.daily_goal))} / ${num(r.daily_goal)}</p>`;
+  } else if (p.expired) {
+    feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. السؤال ده ما اتحسبش، وهيرجعلك تاني.</span></p></div>
+      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي ←</button></div>`;
   }
   app.innerHTML = header + `<div class="card">
     <span class="chip">${esc(q.chapter || "")}</span> ${q.lesson ? `<span class="chip gold">${esc(q.lesson)}</span>` : ""}
     <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}${options}${feedback}
     <div class="row q-foot"><button class="link faint" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ</button>
-      <span class="grow"></span><button class="link" data-action="pause">توقف مؤقتًا</button></div></div>` + bar;
-}
-
-// ---------------------------------------------------------------- exam
-let examTick = null;
-function stopExamTimer() { clearInterval(examTick); examTick = null; }
-
-function drawExam() {
-  const x = state.exam;
-  app.innerHTML = `<div class="timer" id="exam-timer"><span>${ic("lights", "sm")}الوقت المتبقي</span><b>--:--</b></div>` +
-    x.questions.map((q, i) => `<div class="card"><span class="chip">سؤال ${num(i + 1)} من ${num(x.questions.length)}</span>
-      <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}
-      ${q.options.map((o) => `<button class="opt ${x.answers[q.id] === o.k ? "sel" : ""}" data-action="examPick" data-q="${q.id}" data-k="${o.k}">${optBody(o.text, o.graph)}</button>`).join("")}</div>`).join("") +
-    `<button class="btn block" data-action="examSubmit">تسليم الامتحان</button>`;
-  tickExam();
-}
-function tickExam() {
-  const x = state.exam, el = $("#exam-timer");
-  if (!x || !x.running || !el) return;
-  const left = Math.max(0, Math.round((x.endsAt - Date.now()) / 1000));
-  $("b", el).textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
-  el.classList.toggle("low", left <= 30);
-  if (left <= 0) { toast("انتهى الوقت: تم تسليم الامتحان تلقائيًا."); submitExam(true); }
-}
-async function submitExam(auto) {
-  const x = state.exam;
-  if (!x || !x.running) return;
-  const blank = x.questions.length - Object.keys(x.answers).length;
-  if (!auto && blank && !confirm(`فيه ${blank} سؤال من غير إجابة. تسلّم كده؟`)) return;
-  x.running = false; stopExamTimer();
-  try {
-    const res = await api("/api/exam/submit", { exam_id: x.exam_id, answers: x.answers });
-    state.exam = null;
-    drawExamResult(res);
-  } catch (e) { state.exam = null; app.innerHTML = `<div class="error">${esc(e.message)}</div><button class="btn" data-go="play">رجوع</button>`; }
-}
-function drawExamResult(res) {
-  const pct = Math.round(100 * res.score / res.total);
-  window.scrollTo(0, 0);
-  app.innerHTML = `<div class="card hero result">${ic(pct >= 50 ? "car-medal" : "finish", "xxl")}<h2>نتيجتك ${num(res.score)} من ${num(res.total)}</h2><p class="result-pct">${num(pct)}٪</p></div>
-    ${res.events.map((ev) => `<div class="event" style="margin-bottom:8px">${esc(ev.text)}</div>`).join("")}
-    ${res.items.map((it, i) => `<div class="card"><span class="chip ${!it.answered ? "" : it.correct ? "ok" : "bad"}">سؤال ${num(i + 1)} · ${!it.answered ? "بدون إجابة" : it.correct ? "صح" : "غلط"}</span>
-      <div class="q-text">${fmt(it.text)}</div>${qGraph(it.graph)}
-      ${it.answered ? it.options.map((o, k) => `<button class="opt ${k === it.correct_choice ? "right" : k === it.chosen ? "wrong" : ""}" disabled>${optBody(o, (it.option_graphs || [])[k])}</button>`).join("")
-        + (it.explanation ? `<div class="feedback ${it.correct ? "ok" : "bad"}">${fmt(it.explanation)}${eqLines(it.equations)}</div>` : "")
-        : `<p class="muted">لم تُجب عنه، فسيظهر لك مرة أخرى كسؤال جديد.</p>`}
-      <button class="link faint" data-action="reportQuestion" data-id="${it.id}">بلّغ عن خطأ</button></div>`).join("")}
-    <div class="row wrap"><button class="btn grow" data-go="play">حل تاني</button><button class="btn ghost grow" data-go="home">بياناتي</button></div>`;
+      <span class="grow"></span><button class="pause-btn" data-action="pause">⏸ توقف مؤقتًا</button></div></div>` + bar;
 }
 
 // ---------------------------------------------------------------- mistakes
@@ -466,7 +446,7 @@ function drawMistakes(pop) {
 }
 
 // ---------------------------------------------------------------- boards
-const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["accuracy", "الدقة"], ["combo", "أطول سلسلة صح"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
+const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["accuracy", "الدقة"], ["combo", "صح ورا بعض"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
 const posCell = (rank) => `<span class="pos ${rank <= 3 ? "p" + rank : ""}">${num(rank)}</span>`;
 function boardRows(rows, value) {
   if (!rows.length) return `<div class="empty">اللوحة لسه فاضية. كن أول اسم فيها!</div>`;
@@ -482,7 +462,7 @@ async function viewBoards() {
     const data = await api(`/api/board/period/${b}`);
     body = (state.me.role === "student" ? `<div class="card rank-card">${rankLine(data.me, "ترتيبك")}</div>` : "") +
       `<div class="card">${boardRows(data.rows, (r) => num(r.correct))}</div>
-       <p class="muted">الترتيب بعدد الأسئلة المحلولة صح، وكل سؤال بيتحسب مرة واحدة. عند التساوي الأسبق هو الأعلى.</p>`;
+       <p class="muted">الترتيب بالنقط: السؤال الصح بنقطة، وبـ ${num(state.me.timed_points)} نقطة لو حلّيته في «ابدأ بوقت». كل سؤال بيتحسب مرة واحدة، وعند التساوي الأسبق هو الأعلى.</p>`;
   } else if (b === "accuracy") {
     const data = await api("/api/board/accuracy"), me = data.me;
     const mine = me.rank ? `ترتيبك <b>${num(me.rank)}</b> بدقة ${num(me.percent)}٪`
@@ -493,7 +473,7 @@ async function viewBoards() {
   } else if (b === "combo") {
     const data = await api("/api/board/combo");
     body = `<div class="card">${boardRows(data.rows, (r) => `${ic("piston", "sm")}${num(r.best)}`)}</div>
-      <p class="muted">أطول عدد إجابات صحيحة ورا بعض على أسئلة جديدة.</p>`;
+      <p class="muted">أكبر عدد أسئلة جديدة جاوبتها صح ورا بعض من غير ولا غلطة.</p>`;
   } else if (b === "titles") {
     const data = await api("/api/board/titles");
     body = data.map((t) => `<div class="card"><span class="chip gold">${ic("laurel", "sm")}${esc(t.title)}</span><p class="muted">${esc(t.chapter)}</p>
@@ -504,11 +484,10 @@ async function viewBoards() {
            <button class="btn small ghost" data-go="play" data-chapter="${t.chapter_id}">${t.my_correct ? "يلا نكمل حل" : "ابدأ حل"}</button></div>`}</div>`).join("");
   } else {
     const h = await api("/api/board/hall");
-    const cur = (label, w) => `<div class="stat"><span>${label}</span><b style="font-size:16px">${w ? esc(w.name) : "—"}</b><span>${w ? num(w.correct) + " إجابة" : "لسه مفيش"}</span></div>`;
     const list = (title, rows, label) => `<div class="card"><h3>${title}</h3>${rows.length ? rows.map((r) =>
       `<div class="board-row"><span class="pos p1">${ic("trophy", "sm")}</span><span class="grow">${esc(r.name)}<br><span class="muted">${label(r.key)}</span></span><span class="score">${num(r.correct)}</span></div>`).join("")
       : `<div class="empty">لسه مفيش أبطال سابقين هنا.</div>`}</div>`;
-    body = `<p class="muted">المتصدرون الآن</p><div class="stats" style="grid-template-columns:repeat(3,1fr)">${cur("النهاردة", h.current.day)}${cur("الأسبوع ده", h.current.week)}${cur("الشهر ده", h.current.month)}</div>` +
+    body =
       list("أبطال الأيام السابقة", h.days, (k) => dateFmt(k, { weekday: "long", day: "numeric", month: "long" })) +
       list("أبطال الأسابيع السابقة", h.weeks, (k) => "أسبوع " + dateFmt(k, { day: "numeric", month: "long" })) +
       list("أبطال الشهور السابقة", h.months, (k) => dateFmt(k, { month: "long", year: "numeric" }));
@@ -621,14 +600,17 @@ async function shareSend() {
 // ---------------------------------------------------------------- actions
 const ACTIONS = {
   authTab: (el) => showAuth(el.dataset.tab),
-  logout: async () => { if (state.exam && state.exam.running && !confirm("الامتحان الجاري هيتلغي. تخرج؟")) return; stopExamTimer(); state.exam = null; await api("/api/logout", {}).catch(() => {}); state.me = null; showAuth(); },
+  logout: async () => { stopPlayTimers(); state.play = null; await api("/api/logout", {}).catch(() => {}); state.me = null; showAuth(); },
   closeModal,
   toggleSound: () => { soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); } },
   boardTab: (el) => { state.board = el.dataset.tab; viewBoards().catch(fail); },
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
   shareTitle: (el) => shareTitle(el).catch(fail),
   shareSend: () => shareSend().catch(fail),
+  openStart: () => { state.startOpen = true; drawStart(); },
   startPractice: () => startPlay("new"),
+  startTimed: () => startPlay("new", null, true),
+  holdAuto,
   startMistakes: () => {
     const { picked } = mistakeScope();
     const filtered = state.mChapters.size || state.mOff.size;
@@ -639,13 +621,21 @@ const ACTIONS = {
   answer: async (el) => {
     const p = state.play;
     if (!p || p.result || p.busy) return;
+    if (p.expired) return;
     p.busy = true; p.chosen = Number(el.dataset.k);
     unlockSound();
     try {
-      const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen });
+      const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen, timed: p.timed });
+      if (state.play !== p) return;
+      stopPlayTimers();
       p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo;
-      if (r.counted) { p.score += 1; p.justCounted = true; playChime(); }
+      if (r.counted) playChime();
       r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind)).forEach((ev) => toast(ev.text, "gold"));
+      // A right answer moves on by itself after a short wait; a wrong one waits for the student to read why.
+      if (r.correct) {
+        p.auto = true;
+        autoNext = setTimeout(() => { if (state.play === p && p.auto && p.result === r) loadQuestion().catch(fail); }, AUTO_NEXT_MS);
+      }
     } catch (e) { fail(e); }
     p.busy = false;
     drawPractice();
@@ -653,24 +643,22 @@ const ACTIONS = {
   // One chapter at a time: picking another one drops the first and its topics.
   pickChapter: (el) => { const id = Number(el.dataset.v); state.chapterId = state.chapterId === id ? 0 : id; state.topics.clear(); drawPlayPicks(); },
   toggleTopic: (el) => { const k = el.dataset.v; if (!state.topics.delete(k)) state.topics.add(k); drawPlayPicks(); },
-  toggleExam: () => { state.examOpen = !state.examOpen; drawExamBox(); },
-  pickExamSize: (el) => { state.examSize = Number(el.dataset.v); drawExamBox(); },
   toggleNumbers: () => { state.showNumbers = !state.showNumbers; viewHome().catch(fail); },
   toggleMChapter: (el) => { const id = Number(el.dataset.v); if (!state.mChapters.delete(id)) state.mChapters.add(id); drawMistakes(false); },
   toggleMTopic: (el) => { const k = el.dataset.v; if (!state.mOff.delete(k)) state.mOff.add(k); drawMistakes(false); },
   mAll: () => { state.mOff.clear(); drawMistakes(false); },
   mNone: () => { for (const m of mistakeScope().inChapters) state.mOff.add(topicKey(m.chapter_id, m.lesson)); drawMistakes(false); },
-  pause: () => modal(`<h3>هكمّل بعد</h3><div class="picks two">${[[1, "ساعة"], [2, "ساعتين"], [3, "٣ ساعات"], [0, "لما أخلص الفيديو"]].map(([h, label]) =>
+  pause: () => { holdAuto(); modal(`<h3>هكمّل بعد</h3><div class="picks two">${[[1, "ساعة"], [2, "ساعتين"], [3, "٣ ساعات"], [0, "لما أخلص الفيديو"]].map(([h, label]) =>
     `<button class="btn ghost" data-action="setPause" data-v="${h}">${label}</button>`).join("")}</div>
-    <button class="link" data-action="closeModal">إلغاء</button>`),
+    <button class="link" data-action="closeModal">إلغاء</button>`); },
   setPause: (el) => {
     const p = state.play, hours = Number(el.dataset.v);
     if (!p) return closeModal();
     const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
     const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
     localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
-      base: p.base + p.done, label, until: hours ? Date.now() + hours * 3600000 : null }));
-    closeModal(); state.play = null;
+      base: p.base + p.done, timed: p.timed, label, until: hours ? Date.now() + hours * 3600000 : null }));
+    closeModal(); stopPlayTimers(); state.play = null;
     toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
     go("play");
   },
@@ -680,24 +668,10 @@ const ACTIONS = {
     if (!saved) return viewPlay().catch(fail);
     localStorage.removeItem(pauseKey());
     if (saved.source !== "mistakes") { state.chapterId = saved.chapterId; state.topics = new Set(saved.topics.map(([c, l]) => topicKey(c, l))); }
-    startPlay(saved.source, saved);
+    startPlay(saved.source, saved, Boolean(saved.timed));
   },
-  startExam: async () => {
-    try {
-      const data = await api("/api/exam/start", { chapter_id: state.chapterId, size: state.examSize, topics: chosenTopics() });
-      state.exam = { ...data, answers: {}, running: true, endsAt: Date.now() + data.seconds * 1000 };
-      state.view = "exam"; drawShell(); window.scrollTo(0, 0);
-      drawExam();
-      examTick = setInterval(tickExam, 1000);
-    } catch (e) { fail(e); }
-  },
-  examPick: (el) => {
-    const x = state.exam; if (!x || !x.running) return;
-    x.answers[el.dataset.q] = Number(el.dataset.k);
-    el.parentElement.querySelectorAll(".opt").forEach((o) => o.classList.toggle("sel", o === el));
-  },
-  examSubmit: () => submitExam(false),
   reportQuestion: (el) => {
+    holdAuto();
     modal(`<h3>بلّغ عن خطأ</h3><p class="muted">اكتب إيه الغلط (الإجابة، الصياغة، خطأ كتابي…) وهيوصل للمدرس.</p>
       <textarea id="report-note" rows="4" maxlength="500"></textarea>
       <button class="btn block" data-action="sendReport" data-id="${el.dataset.id}" data-sure="1">إرسال</button>
@@ -715,7 +689,7 @@ const ACTIONS = {
 };
 
 // total/base feed the progress line: questions in the chosen scope, and how many were finished before this run.
-function startPlay(source, saved = null) {
+function startPlay(source, saved = null, timed = false) {
   const chapterId = saved ? saved.chapterId : state.chapterId, topics = saved ? saved.topics : chosenTopics();
   let total = saved ? saved.total : 0, base = saved ? saved.base : 0;
   if (!saved) {
@@ -724,16 +698,15 @@ function startPlay(source, saved = null) {
       if (keys.size ? keys.has(topicKey(c.id, t.lesson)) : (!chapterId || c.id === chapterId)) { total += t.total; base += t.done; }
     }
   }
-  state.play = { source, chapterId, topics, total, base, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null, busy: false,
-    score: state.me.rank_today.correct, justCounted: false };
+  stopPlayTimers();
+  state.play = { source, chapterId, topics, total, base, timed, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null,
+    busy: false, expired: false, auto: false, endsAt: 0 };
   state.view = source === "mistakes" ? "mistakes" : "play";
   drawShell(); window.scrollTo(0, 0);
   loadQuestion().catch(fail);
 }
 
 const VIEWS = { home: viewHome, play: viewPlay, mistakes: viewMistakes, boards: viewBoards, notifications: viewNotifications, teacher: viewTeacher };
-
-window.addEventListener("beforeunload", (e) => { if (state.exam && state.exam.running) { e.preventDefault(); e.returnValue = ""; } });
 
 async function start() {
   try { await refreshMe(); } catch (e) { return showAuth(); }

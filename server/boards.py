@@ -183,7 +183,8 @@ def profile(conn, user) -> dict:
     today_answers = conn.execute(
         "SELECT answers FROM day_activity WHERE user_id=? AND day=?", (uid, keys["d"])
     ).fetchone()
-    solved = conn.execute("SELECT correct FROM counts WHERE user_id=? AND ptype='a' AND pkey='all'", (uid,)).fetchone()
+    # Questions solved, not points: a timed answer is worth more than one point on the boards.
+    solved = conn.execute("SELECT COALESCE(SUM(correct), 0) AS correct FROM user_chapter WHERE user_id=?", (uid,)).fetchone()
     chapters = conn.execute(
         "SELECT c.id, c.name, c.title, "
         "(SELECT COUNT(*) FROM questions q WHERE q.chapter_id = c.id AND q.active = 1) AS total, "
@@ -218,7 +219,8 @@ def profile(conn, user) -> dict:
             "SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND is_read=0", (uid,)).fetchone()["n"],
         "rank_today": my_rank(conn, "d", keys["d"], uid),
         "rank_week": my_rank(conn, "w", keys["w"], uid),
-        "exam_sizes": list(config.EXAM_SIZES),
+        "timed_seconds": config.TIMED_SECONDS,
+        "timed_points": config.TIMED_POINTS,
         "next_streak_badge": next((m for m in sorted(config.STREAK_MILESTONES) if m > current_streak(user)), None),
     }
 
@@ -265,7 +267,7 @@ def teacher_hardest(conn, chapter_id: int | None, min_attempts: int = 5, limit: 
     for r in rows:
         options = json.loads(r["options"])
         wrong = conn.execute(
-            "SELECT chosen, COUNT(*) AS n FROM attempts WHERE question_id=? AND is_first=1 AND is_correct=0 "
+            "SELECT chosen, COUNT(*) AS n FROM attempts WHERE question_id=? AND is_first=1 AND is_correct=0 AND chosen >= 0 "
             "GROUP BY chosen ORDER BY n DESC LIMIT 1",
             (r["id"],),
         ).fetchone()

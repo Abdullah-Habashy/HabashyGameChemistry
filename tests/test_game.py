@@ -281,3 +281,22 @@ def test_topics_limit_practice_and_exam(conn):
     assert sum(t["solved"] for c in game.topics(conn, uid) for t in c["topics"]) == 1
     with pytest.raises(game.GameError):
         game.next_question(conn, uid, None, "new", [], ["not-a-pair"])
+
+
+def test_timed_answer_is_worth_more_and_dont_know_is_a_mistake(conn):
+    uid = make_user(conn, 77)
+    qs = questions(conn, 1)
+    game.serve_timed(conn, uid, qs[0]["id"], now=T0)
+    fast = game.answer(conn, uid, qs[0]["id"], qs[0]["correct"], now=T0 + 20, timed=True)
+    assert fast["counted"] and fast["points"] == config.TIMED_POINTS
+    game.serve_timed(conn, uid, qs[1]["id"], now=T0 + 100)
+    late = game.answer(conn, uid, qs[1]["id"], qs[1]["correct"],
+                       now=T0 + 100 + config.TIMED_SECONDS + config.TIMED_GRACE_SECONDS + 1, timed=True)
+    assert late["counted"] and late["points"] == 1  # outside the limit: an ordinary point
+    unserved = game.answer(conn, uid, qs[2]["id"], qs[2]["correct"], now=T0 + 300, timed=True)
+    assert unserved["points"] == 1  # the bonus needs a question that was served with a timer
+    total = conn.execute("SELECT correct FROM counts WHERE user_id=? AND ptype='a'", (uid,)).fetchone()["correct"]
+    assert total == config.TIMED_POINTS + 2
+    unsure = game.answer(conn, uid, qs[3]["id"], game.DONT_KNOW, now=T0 + 400)
+    assert not unsure["correct"] and not unsure["counted"] and unsure["correct_choice"] == qs[3]["correct"]
+    assert [m["id"] for m in game.notebook(conn, uid)] == [qs[3]["id"]]
