@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حلبة الكيمياء — اتجاهات الشكل</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Cairo:wght@400;600;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Kufi+Arabic:wght@400;600;800&family=Readex+Pro:wght@400;500;700&family=Tajawal:wght@400;500;800&display=swap" rel="stylesheet">
+<style>
+/* A temporary page: eight visual directions drawn on two real screens, for choosing a theme. */
+* { box-sizing: border-box; margin: 0; }
+body { background: #dcdce2; color: #15151e; font-family: "IBM Plex Sans Arabic", sans-serif; padding: 20px 12px 60px; }
+h1 { text-align: center; font-size: 24px; } .lead { text-align: center; color: #555; margin: 6px 0 24px; font-size: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 22px; max-width: 1500px; margin: 0 auto; }
+.dir { background: #fff; border-radius: 18px; padding: 16px; }
+.dir h2 { font-size: 19px; display: flex; align-items: center; gap: 10px; }
+.dir h2 i { font-style: normal; background: #15151e; color: #fff; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; flex: 0 0 auto; }
+.dir > p { color: #555; font-size: 13.5px; margin: 6px 0 12px; line-height: 1.7; }
+.phones { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+
+.phone { width: 300px; height: 600px; border-radius: 30px; border: 8px solid #111; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--font); display: flex; flex-direction: column; font-size: 14px; line-height: 1.6; }
+.top { background: var(--top-bg); color: var(--top-ink); display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: var(--top-border, 0); }
+.top .name { font-weight: 800; font-size: 17px; font-style: var(--name-style, normal); }
+.top .rank { background: var(--chip-bg); color: var(--chip-ink); border-radius: 99px; padding: 3px 11px; font-size: 12px; }
+.top .rank b { color: var(--accent2); font-size: 15px; margin-inline-end: 4px; }
+.top .bell { width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--chip-bg); display: grid; place-items: center; font-size: 13px; }
+.body { flex: 1; padding: 14px; overflow: hidden; }
+.card { background: var(--card); border-radius: var(--r); padding: 14px; box-shadow: var(--card-shadow); border: var(--card-border); }
+.card h3 { font-size: 17px; margin-bottom: 10px; font-weight: 800; }
+.four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pick { border: var(--pick-border); background: var(--pick-bg); color: var(--pick-ink); border-radius: var(--r-sm); padding: 8px 6px; font: inherit; font-size: 12px; text-align: center; }
+.pick b { display: block; font-size: 13px; } .pick small { font-size: 10px; }
+.pick.on { background: var(--on-bg); color: var(--on-ink); border-color: var(--on-border); box-shadow: var(--on-shadow); font-weight: 700; }
+.topics { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
+.topics .pick { padding: 6px 11px; }
+.btn { display: block; width: 100%; border: var(--btn-border, 0); background: var(--accent); color: var(--accent-ink); border-radius: var(--r-btn); padding: 12px; font: inherit; font-weight: 800; font-size: 17px; box-shadow: var(--btn-shadow); text-align: center; }
+.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+.bar .back { border: var(--pick-border); border-radius: var(--r-sm); padding: 3px 10px; color: var(--ink); background: var(--card); }
+.bar .timer { margin-inline-start: auto; background: var(--top-bg); color: var(--top-ink); border-radius: var(--r-sm); padding: 2px 10px; font-weight: 800; font-size: 15px; border: var(--top-border, 0); }
+.tag { display: inline-block; background: var(--tag-bg); color: var(--tag-ink); border-radius: 99px; font-size: 11px; padding: 1px 9px; }
+.q { font-weight: 700; font-size: 15.5px; margin: 8px 0 10px; }
+.opt { border: var(--opt-border); background: var(--opt-bg); border-radius: var(--r-sm); padding: 8px 12px; margin-bottom: 7px; font-weight: 600; direction: ltr; text-align: right; box-shadow: var(--opt-shadow, none); }
+.opt.right { background: var(--ok-soft); border-color: var(--ok); color: var(--ok-ink, inherit); }
+.opt.wrong { background: var(--bad-soft); border-color: var(--bad); }
+.why { display: flex; gap: 8px; background: var(--bad-soft); border-radius: var(--r-sm); padding: 9px; font-size: 12.5px; margin: 8px 0 10px; }
+.why i { font-style: normal; flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; background: var(--bad); color: #fff; display: grid; place-items: center; font-size: 12px; }
+.line { height: 6px; border-radius: 9px; background: var(--line); margin-top: 12px; } .line i { display: block; width: 38%; height: 100%; border-radius: 9px; background: var(--ok); }
+.nav { display: flex; justify-content: space-around; background: var(--nav-bg); border-top: 1px solid var(--line); padding: 8px 4px; font-size: 11.5px; color: var(--muted); }
+.nav span.on { color: var(--accent-text); font-weight: 800; box-shadow: var(--nav-on, none); }
+
+.t1 { --font: "IBM Plex Sans Arabic"; --bg: #101016; --card: #1b1b25; --ink: #f4f4f7; --muted: #9a9cab; --line: #2c2c3a; --accent: #e10600; --accent-ink: #fff; --accent-text: #ff4d47; --accent2: #ffc400;
+  --top-bg: #0a0a0f; --top-ink: #fff; --chip-bg: #23232f; --chip-ink: #ddd; --name-style: italic; --r: 14px; --r-sm: 10px; --r-btn: 12px; --card-shadow: none; --card-border: 1px solid #2c2c3a;
+  --pick-border: 1.5px solid #343445; --pick-bg: transparent; --pick-ink: #8f91a1; --on-bg: #e10600; --on-ink: #fff; --on-border: #e10600; --on-shadow: 0 0 0 3px rgba(225,6,0,.25);
+  --btn-shadow: 0 4px 0 #8f0400; --tag-bg: #2a2a37; --tag-ink: #ffc400; --opt-border: 1.5px solid #343445; --opt-bg: #15151d; --ok: #21c47a; --ok-soft: #10301f; --bad: #ff5a52; --bad-soft: #3a1717; --nav-bg: #0a0a0f; }
+.t2 { --font: "Readex Pro"; --bg: #fff; --card: #fff; --ink: #111; --muted: #8a8a93; --line: #ececf0; --accent: #e10600; --accent-ink: #fff; --accent-text: #e10600; --accent2: #e10600;
+  --top-bg: #fff; --top-ink: #111; --top-border: 1px solid #ececf0; --chip-bg: #f4f4f6; --chip-ink: #333; --r: 0px; --r-sm: 8px; --r-btn: 10px; --card-shadow: none; --card-border: 0;
+  --pick-border: 1px solid #e3e3e8; --pick-bg: #fff; --pick-ink: #a0a0a8; --on-bg: #111; --on-ink: #fff; --on-border: #111; --on-shadow: none;
+  --btn-shadow: none; --tag-bg: #f4f4f6; --tag-ink: #555; --opt-border: 1px solid #e3e3e8; --opt-bg: #fff; --ok: #0a8f4d; --ok-soft: #eaf8f0; --bad: #d1342f; --bad-soft: #fdeeee; --nav-bg: #fff; }
+.t2 .card { padding: 0; }
+.t3 { --font: "Tajawal"; --bg: #0b1026; --card: #131a3a; --ink: #eef2ff; --muted: #8e98c9; --line: #24306b; --accent: #c6ff3d; --accent-ink: #0b1026; --accent-text: #c6ff3d; --accent2: #3de8ff;
+  --top-bg: #0b1026; --top-ink: #fff; --top-border: 1px solid #24306b; --chip-bg: #1b2552; --chip-ink: #dfe5ff; --r: 18px; --r-sm: 12px; --r-btn: 99px; --card-shadow: 0 0 0 1px #24306b, 0 10px 30px rgba(61,232,255,.08); --card-border: 0;
+  --pick-border: 1.5px solid #2b3877; --pick-bg: transparent; --pick-ink: #7783bd; --on-bg: rgba(61,232,255,.14); --on-ink: #3de8ff; --on-border: #3de8ff; --on-shadow: 0 0 14px rgba(61,232,255,.45);
+  --btn-shadow: 0 0 22px rgba(198,255,61,.45); --tag-bg: #1b2552; --tag-ink: #3de8ff; --opt-border: 1.5px solid #2b3877; --opt-bg: #0f1530; --ok: #c6ff3d; --ok-soft: rgba(198,255,61,.12); --bad: #ff5c8a; --bad-soft: rgba(255,92,138,.14); --nav-bg: #0b1026; }
+.t4 { --font: "Almarai"; --bg: #f5efe2; --card: #fffaf0; --ink: #1d2a44; --muted: #7a7566; --line: #e4dac6; --accent: #1d2a44; --accent-ink: #fffaf0; --accent-text: #0f766e; --accent2: #0f766e;
+  --top-bg: #f5efe2; --top-ink: #1d2a44; --top-border: 2px solid #1d2a44; --chip-bg: #e9e0cc; --chip-ink: #1d2a44; --r: 6px; --r-sm: 4px; --r-btn: 4px; --card-shadow: 4px 4px 0 #1d2a44; --card-border: 2px solid #1d2a44;
+  --pick-border: 1.5px dashed #b8ad94; --pick-bg: transparent; --pick-ink: #9a917c; --on-bg: #0f766e; --on-ink: #fff; --on-border: #0f766e; --on-shadow: none;
+  --btn-shadow: 3px 3px 0 #0f766e; --tag-bg: #e9e0cc; --tag-ink: #1d2a44; --opt-border: 1.5px solid #cfc4ab; --opt-bg: #fffaf0; --ok: #0f766e; --ok-soft: #d9efe9; --bad: #b4412f; --bad-soft: #f6e0da; --nav-bg: #fffaf0; }
+.t5 { --font: "Cairo"; --bg: #fff7ef; --card: #fff; --ink: #201a17; --muted: #8b7f78; --line: #f0e4d8; --accent: #ff7a00; --accent-ink: #fff; --accent-text: #ff7a00; --accent2: #ff7a00;
+  --top-bg: #201a17; --top-ink: #fff; --chip-bg: #382e29; --chip-ink: #fff; --r: 22px; --r-sm: 16px; --r-btn: 18px; --card-shadow: 0 6px 0 #f0e4d8; --card-border: 2px solid #f0e4d8;
+  --pick-border: 2px solid #eadccf; --pick-bg: #fff; --pick-ink: #b3a69d; --on-bg: #ff7a00; --on-ink: #fff; --on-border: #d96500; --on-shadow: 0 4px 0 #d96500;
+  --btn-shadow: 0 6px 0 #c95f00; --tag-bg: #fff0e0; --tag-ink: #c95f00; --opt-border: 2px solid #eadccf; --opt-bg: #fff; --opt-shadow: 0 3px 0 #eadccf; --ok: #2eaa5c; --ok-soft: #e3f7ea; --bad: #e5484d; --bad-soft: #fde7e8; --nav-bg: #fff; }
+.t6 { --font: "IBM Plex Sans Arabic"; --bg: #eef5f0; --card: #fff; --ink: #17302a; --muted: #6f857d; --line: #dce9e1; --accent: #1f7a5c; --accent-ink: #fff; --accent-text: #1f7a5c; --accent2: #1f7a5c;
+  --top-bg: #eef5f0; --top-ink: #17302a; --chip-bg: #fff; --chip-ink: #17302a; --r: 24px; --r-sm: 14px; --r-btn: 99px; --card-shadow: 0 12px 30px rgba(23,48,42,.08); --card-border: 0;
+  --pick-border: 1.5px solid #dce9e1; --pick-bg: #f6faf7; --pick-ink: #94a8a0; --on-bg: #d5efe3; --on-ink: #17573f; --on-border: #1f7a5c; --on-shadow: none;
+  --btn-shadow: 0 8px 18px rgba(31,122,92,.3); --tag-bg: #e3f1ea; --tag-ink: #1f7a5c; --opt-border: 1.5px solid #dce9e1; --opt-bg: #f9fcfa; --ok: #1f7a5c; --ok-soft: #d5efe3; --bad: #c8553d; --bad-soft: #fae6e0; --nav-bg: #fff; }
+.t7 { --font: "Noto Kufi Arabic"; --bg: #f3f6fb; --card: #fff; --ink: #0d1b3d; --muted: #6b7896; --line: #e1e7f2; --accent: #1e4fd8; --accent-ink: #fff; --accent-text: #1e4fd8; --accent2: #ffd24a;
+  --top-bg: #0d1b3d; --top-ink: #fff; --chip-bg: #1c2d5c; --chip-ink: #fff; --r: 16px; --r-sm: 10px; --r-btn: 12px; --card-shadow: 0 2px 8px rgba(13,27,61,.07); --card-border: 1px solid #e1e7f2;
+  --pick-border: 1.5px solid #dbe2ef; --pick-bg: #fff; --pick-ink: #9aa5bf; --on-bg: #1e4fd8; --on-ink: #fff; --on-border: #1e4fd8; --on-shadow: 0 4px 12px rgba(30,79,216,.3);
+  --btn-shadow: 0 6px 16px rgba(30,79,216,.35); --tag-bg: #e8eefc; --tag-ink: #1e4fd8; --opt-border: 1.5px solid #dbe2ef; --opt-bg: #fff; --ok: #0e9f6e; --ok-soft: #e2f6ee; --bad: #dc3b3b; --bad-soft: #fdeaea; --nav-bg: #fff; }
+.t7 .phone, .t7 .top .name { font-size: 13px; } .t7 .top .name { font-size: 15px; }
+.t8 { --font: "Cairo"; --bg: #f2f2f2; --card: #fff; --ink: #000; --muted: #6d6d6d; --line: #000; --accent: #ffe600; --accent-ink: #000; --accent-text: #000; --accent2: #ffe600;
+  --top-bg: #000; --top-ink: #fff; --chip-bg: #222; --chip-ink: #fff; --r: 0px; --r-sm: 0px; --r-btn: 0px; --card-shadow: 6px 6px 0 #000; --card-border: 3px solid #000;
+  --pick-border: 2px solid #c9c9c9; --pick-bg: #fff; --pick-ink: #a3a3a3; --on-bg: #ffe600; --on-ink: #000; --on-border: #000; --on-shadow: 3px 3px 0 #000;
+  --btn-border: 3px solid #000; --btn-shadow: 4px 4px 0 #000; --tag-bg: #000; --tag-ink: #ffe600; --opt-border: 2px solid #000; --opt-bg: #fff; --ok: #00a651; --ok-soft: #c9f5dc; --bad: #e60023; --bad-soft: #ffd6dc; --nav-bg: #fff; --nav-on: inset 0 -4px 0 #ffe600; }
+.t8 .line { background: #ddd; }
+</style>
+</head>
+<body>
+<h1>حلبة الكيمياء — ٨ اتجاهات للشكل</h1>
+<p class="lead">كل اتجاه مرسوم على شاشتين: اختيار الحلبة، وسؤال بعد الإجابة. قولّي رقم الاتجاه، أو «خليط من كذا وكذا».</p>
+<div class="grid" id="grid"></div>
+<script>
+const DIRS = [
+  ["t1", "الحلبة الليلية", "غامق كربوني بأحمر السباق وأصفر. قريب من الحالي لكن ليلي وأهدى على العين. إحساس سباق حقيقي."],
+  ["t2", "أبيض نضيف", "أبيض ومساحات فاضية وخطوط رفيعة، ولون واحد بس. أبسط وأوضح اتجاه، من غير بطاقات ولا ظلال."],
+  ["t3", "نيون", "كحلي غامق بألوان مضيئة. إحساس ألعاب ومنافسات، أقرب حاجة لذوق سن ١٦."],
+  ["t4", "كراسة المعمل", "ورق دافي وحبر كحلي وحدود مرسومة. إحساس كيمياء ومذاكرة، مختلف عن أي تطبيق تاني."],
+  ["t5", "برتقالي مرح", "زراير سميكة مدوّرة وبرتقالي قوي. إحساس لعبة ودود ومشجّع، كل ضغطة فيها متعة."],
+  ["t6", "أخضر هادي", "ألوان هادية وزوايا ناعمة وظلال خفيفة. بيساعد على التركيز لفترات طويلة."],
+  ["t7", "أزرق احترافي", "كحلي وأزرق بخط كوفي. شكل منصة تعليمية موثوقة، مناسب لو التطبيق جزء من منصتك."],
+  ["t8", "أسود وأصفر", "أسود وأبيض وأصفر بحدود تقيلة وزوايا حادة. جريء جدًا وشبابي وواضح من بعيد."],
+];
+const screenA = `<div class="top"><span class="name">حلبة الكيمياء</span><span class="rank"><b>١٢</b>النهاردة</span><span class="bell">🔔</span></div>
+  <div class="body"><div class="card"><h3>اختر الحلبة</h3>
+    <div class="four"><span class="pick on"><b>الباب الأول</b><small>العناصر الانتقالية</small></span><span class="pick"><b>الباب الثاني</b><small>التحليل الكيميائي</small></span><span class="pick"><b>الباب الثالث</b><small>الاتزان الكيميائي</small></span><span class="pick"><b>الباب الرابع</b><small>الكيمياء الكهربية</small></span></div>
+    <div class="topics"><span class="pick">موقع العناصر الانتقالية</span><span class="pick on">السلاسل الانتقالية</span><span class="pick">الأهمية الاقتصادية</span><span class="pick on">حالات التأكسد</span><span class="pick">التركيب الإلكتروني</span><span class="pick">الخواص المغناطيسية</span><span class="pick">الحديد وخاماته</span><span class="pick">السبائك</span></div>
+    <span class="btn">ابدأ</span></div></div>
+  <div class="nav"><span class="on">حل</span><span>أخطائي</span><span>الشرف</span><span>بياناتي</span></div>`;
+const screenB = `<div class="body"><div class="bar"><span class="back">→ رجوع</span><span>اتحل ٦ · صح ٤</span><span class="timer">١٨</span></div>
+    <div class="card"><span class="tag">السلاسل الانتقالية</span>
+    <div class="q">يكوّن اليتريوم الأيون ........</div>
+    <div class="opt wrong">Y⁺</div><div class="opt">Y⁴⁺</div><div class="opt">Y²⁺</div><div class="opt right">Y³⁺</div>
+    <div class="why"><i>✕</i><span>اليتريوم يكوّن الأيون ⁺Y³ بفقد ثلاثة إلكترونات.</span></div>
+    <span class="btn">السؤال التالي ←</span></div><div class="line"><i></i></div></div>
+  <div class="nav"><span class="on">حل</span><span>أخطائي</span><span>الشرف</span><span>بياناتي</span></div>`;
+document.getElementById("grid").innerHTML = DIRS.map(([cls, name, text], i) =>
+  `<section class="dir ${cls}" id="${cls}"><h2><i>${i + 1}</i>${name}</h2><p>${text}</p>
+   <div class="phones"><div class="phone">${screenA}</div><div class="phone">${screenB}</div></div></section>`).join("");
+</script>
+</body>
+</html>

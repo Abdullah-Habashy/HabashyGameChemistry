@@ -232,8 +232,8 @@ async function viewHome() {
   const left = Math.max(0, me.daily_goal - me.today_answers);
   const goalNow = me.goal_met_today ? `جاوبت <b>${num(me.today_answers)}</b> سؤال. الهدف اتحقق ✅`
     : `جاوبت <b>${num(me.today_answers)}</b> من <b>${num(me.daily_goal)}</b>`;
-  const goalText = me.goal_met_today ? "النهاردة اتحسب في أيامك المتتالية."
-    : `فاضلك ${num(left)} ${left === 1 ? "سؤال" : "أسئلة"} عشان النهاردة يتحسب في أيامك المتتالية.`;
+  const goalText = me.goal_met_today ? "خلصت أسئلة اليوم."
+    : `فاضلك ${num(left)} ${left === 1 ? "سؤال" : "أسئلة"} عشان تكون خلصت أسئلة اليوم.`;
   const streakHint = me.next_streak_badge ? ` لما توصل ${num(me.next_streak_badge)} أيام متتالية تاخد وسام.` : "";
   // The numbers stay folded away until the student asks for them.
   const numbers = !state.showNumbers ? "" : `
