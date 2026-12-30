@@ -13,7 +13,7 @@ os.environ["HG_TITLE_MIN"] = "2"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server import auth, boards, config, db, game  # noqa: E402
+from server import auth, boards, config, db, game, push  # noqa: E402
 from server.main import app  # noqa: E402
 
 DAY = 86400
@@ -360,3 +360,49 @@ def test_timed_answer_is_worth_more_and_dont_know_is_a_mistake(conn):
     unsure = game.answer(conn, uid, qs[3]["id"], game.DONT_KNOW, now=T0 + 400)
     assert not unsure["correct"] and not unsure["counted"] and unsure["correct_choice"] == qs[3]["correct"]
     assert [m["id"] for m in game.notebook(conn, uid)] == [qs[3]["id"]]
+
+
+def test_phone_notifications_reminder_and_teacher_message(conn, monkeypatch):
+    sent = []
+    monkeypatch.setattr(push, "_deliver", lambda sub, payload: sent.append((sub["user_id"], json.loads(payload))) or "ok")
+    # The teacher's message is normally sent in the background; here it is sent at once.
+    monkeypatch.setattr(push, "send_later", lambda ids, title, body, broadcast_id=None: conn.execute(
+        "UPDATE broadcasts SET devices=? WHERE id=?", (push.send_now(conn, ids, title, body), broadcast_id)))
+    make_user(conn, 99, role="teacher")
+    device = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "k", "auth": "a"}}
+    with TestClient(app) as client:
+        client.post("/api/guest", json={})
+        uid = client.get("/api/me").json()["id"]
+        bad = client.post("/api/push/subscribe", json=device | {"endpoint": "https://evil.example/x"})
+        assert bad.status_code == 400 and "evil.example" in bad.json()["detail"]
+        assert client.post("/api/push/subscribe", json=device).status_code == 200
+        assert client.post("/api/push/subscribe", json=device).status_code == 200  # same device twice: one row
+        assert conn.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0] == 1
+
+        assert client.post("/api/reminder", json={"minutes": 5000}).status_code == 400
+        assert client.post("/api/reminder", json={"minutes": "soon"}).status_code == 400
+        set_ = client.post("/api/reminder", json={"minutes": 15}).json()
+        assert set_["devices"] == 1 and client.get("/api/me").json()["reminder_at"] == set_["reminder_at"]
+        assert push.run_due(conn, set_["reminder_at"] - 1) == 0 and not sent
+        assert push.run_due(conn, set_["reminder_at"]) == 1
+        assert sent == [(uid, {"title": push.APP_NAME, "body": push.REMINDER_TEXT})]
+        assert push.run_due(conn, set_["reminder_at"] + 60) == 0  # fired once only
+        me = client.get("/api/me").json()
+        assert me["reminder_at"] is None and me["unread"] == 1
+        client.post("/api/reminder", json={"minutes": 15})
+        assert client.post("/api/reminder", json={"minutes": 0}).json()["reminder_at"] is None  # cancelled
+
+        assert client.post("/api/teacher/broadcast", json={"text": "مراجعة الباب التالت بكره"}).status_code == 403
+        client.post("/api/logout", json={})
+        client.post("/api/login", json={"phone": "01000000099", "password": "secret1"})
+        assert client.post("/api/teacher/broadcast", json={"text": "هاي"}).status_code == 400
+        out = client.post("/api/teacher/broadcast", json={"text": "مراجعة الباب التالت بكره"}).json()
+        assert out["students"] == 1 and sent[-1] == (uid, {"title": "رسالة من المدرس", "body": "مراجعة الباب التالت بكره"})
+        view = client.get("/api/teacher/broadcasts").json()
+        assert view["students"] == 1 and view["devices"] == 1 and view["rows"][0]["devices"] == 1
+        assert conn.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='teacher'", (uid,)).fetchone()[0] == 1
+
+    # A device that dropped its subscription is forgotten.
+    monkeypatch.setattr(push, "_deliver", lambda sub, payload: "gone")
+    assert push.send_now(conn, None, "x", "y") == 0
+    assert conn.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0] == 0

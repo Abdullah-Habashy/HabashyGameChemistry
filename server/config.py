@@ -18,6 +18,13 @@ DAILY_GOAL = int(os.environ.get("HG_DAILY_GOAL", "10"))
 EXPERIENCE_VISITS = int(os.environ.get("HG_EXPERIENCE_VISITS", "3"))
 # Messages one student may send the teacher within 24 hours.
 FEEDBACK_PER_DAY = int(os.environ.get("HG_FEEDBACK_PER_DAY", "5"))
+# Notifications: the longest reminder a student may set, how often due reminders are checked,
+# the longest message the teacher may send, and who push services may contact about this sender
+# (a mailto: or https: address; data/push_contact.txt is read when this is empty).
+REMINDER_MAX_MINUTES = int(os.environ.get("HG_REMINDER_MAX_MINUTES", "1440"))
+REMINDER_CHECK_SECONDS = int(os.environ.get("HG_REMINDER_CHECK_SECONDS", "15"))
+BROADCAST_MAX_CHARS = 300
+PUSH_CONTACT = os.environ.get("HG_PUSH_CONTACT", "")
 # First attempts needed before a student appears on the accuracy board.
 ACCURACY_MIN = int(os.environ.get("HG_ACCURACY_MIN", "20"))
 # Correct answers in a chapter needed before a student can hold its title.

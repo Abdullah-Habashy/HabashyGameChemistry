@@ -151,6 +151,26 @@ CREATE TABLE IF NOT EXISTS feedback (
     status TEXT NOT NULL DEFAULT 'open'
 );
 CREATE INDEX IF NOT EXISTS ix_feedback_user ON feedback(user_id, kind);
+-- Devices that allowed phone notifications, one reminder per student, and the teacher's messages.
+CREATE TABLE IF NOT EXISTS push_subs (
+    endpoint TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    ts INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS ix_push_subs_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS reminders (
+    user_id INTEGER PRIMARY KEY,
+    due_ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS broadcasts (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    students INTEGER NOT NULL DEFAULT 0,
+    devices INTEGER
+);
 CREATE TABLE IF NOT EXISTS exams (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL,

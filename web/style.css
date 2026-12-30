@@ -136,7 +136,7 @@ body.landing #scene { animation: settle .5s cubic-bezier(.16,.84,.3,1); }
 .btn.small.ghost { box-shadow: none; } .btn.small.gold { box-shadow: none; }
 .link { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 14px; padding: 4px; }
 
-input[type=text], input[type=tel], input[type=password], select, textarea {
+input[type=text], input[type=tel], input[type=password], input[type=number], select, textarea {
   width: 100%; border: 1.5px solid var(--edge); border-radius: 12px; padding: 11px 12px; background: var(--deep); color: var(--ink); margin-bottom: 10px;
 }
 input::placeholder, textarea::placeholder { color: #6672a8; }
@@ -399,3 +399,7 @@ body { padding-bottom: 0; }
   -webkit-mask-image: linear-gradient(90deg, #000 70px, transparent 118px); mask-image: linear-gradient(90deg, #000 70px, transparent 118px); }
 .q-card .q-banner .ic { z-index: 1; top: 13px; }
 @media (orientation: landscape) and (max-height: 520px) { .q-card .q-banner { height: 34px; } .q-card .q-banner .ic { top: 5px; } }
+/* Notifications card: the box for another reminder length sits beside its button. */
+#remind-other { margin-top: 8px; } #remind-other input { flex: 1; min-width: 0; margin: 0; }
+#push-card .link { display: inline; padding: 0; }
+#modal .picks.three .btn { flex: 1; white-space: nowrap; padding-inline: 6px; font-size: 14px; }

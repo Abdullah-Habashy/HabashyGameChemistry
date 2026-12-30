@@ -1,12 +1,13 @@
 """HTTP API and static pages. Run with: python -m server.main"""
 import sys
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import Body, Cookie, Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, boards, config, db, game
+from . import auth, boards, config, db, game, push
 from .timeutil import day_key, now_ts, today
 
 COOKIE = "hg_session"
@@ -15,7 +16,10 @@ COOKIE = "hg_session"
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
+    stop = threading.Event()
+    push.start_scheduler(stop)
     yield
+    stop.set()
 
 
 app = FastAPI(title="Habashy Chemistry Game", lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -50,6 +54,7 @@ def teacher(user=Depends(current_user)):
 
 @app.exception_handler(auth.AuthError)
 @app.exception_handler(game.GameError)
+@app.exception_handler(push.PushError)
 async def user_error(_request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=400)
 
@@ -107,6 +112,8 @@ def me(user=Depends(current_user), conn=Depends(get_conn)):
         and conn.execute("SELECT COUNT(*) FROM visits WHERE user_id=?", (user["id"],)).fetchone()[0] >= config.EXPERIENCE_VISITS
         and conn.execute("SELECT 1 FROM feedback WHERE user_id=? AND kind='rating'", (user["id"],)).fetchone() is None
     )
+    reminder = conn.execute("SELECT due_ts FROM reminders WHERE user_id=?", (user["id"],)).fetchone()
+    profile["reminder_at"] = reminder["due_ts"] if reminder else None
     return profile
 
 
@@ -118,6 +125,36 @@ def notifications(user=Depends(current_user), conn=Depends(get_conn)):
     ).fetchall()
     conn.execute("UPDATE notifications SET is_read=1 WHERE user_id=? AND is_read=0", (user["id"],))
     return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------- phone notifications
+
+@app.get("/api/push/key")
+def push_key(_user=Depends(current_user)):
+    return {"key": push.public_key()}
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe(data: dict = Body(...), user=Depends(current_user), conn=Depends(get_conn)):
+    push.subscribe(conn, user["id"], data)
+    return {"ok": True}
+
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe(data: dict = Body(...), user=Depends(current_user), conn=Depends(get_conn)):
+    push.unsubscribe(conn, user["id"], str(data.get("endpoint") or ""))
+    return {"ok": True}
+
+
+@app.post("/api/reminder")
+def reminder(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    try:
+        minutes = int(data.get("minutes"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"مدة التذكير لازم تكون رقمًا بالدقايق، والمكتوب: {data.get('minutes')!r}.")
+    due = push.set_reminder(conn, user["id"], minutes)
+    devices = conn.execute("SELECT COUNT(*) FROM push_subs WHERE user_id=?", (user["id"],)).fetchone()[0]
+    return {"reminder_at": due, "devices": devices}
 
 
 # ---------------------------------------------------------------- playing
@@ -300,6 +337,16 @@ def teacher_feedback_close(feedback_id: int, _user=Depends(teacher), conn=Depend
     return {"ok": True}
 
 
+@app.get("/api/teacher/broadcasts")
+def teacher_broadcasts(_user=Depends(teacher), conn=Depends(get_conn)):
+    return push.teacher_view(conn)
+
+
+@app.post("/api/teacher/broadcast")
+def teacher_broadcast(data: dict = Body(...), _user=Depends(teacher), conn=Depends(get_conn)):
+    return push.broadcast(conn, str(data.get("text") or ""))
+
+
 @app.get("/api/teacher/streaks")
 def teacher_streaks(_user=Depends(teacher), conn=Depends(get_conn)):
     return boards.teacher_streaks(conn)
@@ -310,6 +357,12 @@ def teacher_streaks(_user=Depends(teacher), conn=Depends(get_conn)):
 @app.get("/")
 def index():
     return FileResponse(config.WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+# The notifications worker must live at the top of the site to receive for every page.
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(config.WEB_DIR / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=config.WEB_DIR), name="static")

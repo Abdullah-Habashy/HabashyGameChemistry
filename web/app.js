@@ -362,6 +362,64 @@ function rankLine(r, label) {
   return `<p><b>${label}:</b> ترتيبك <b>${num(r.rank)}</b> بـ ${num(r.correct)} نقطة — ${tail}</p>`;
 }
 
+// ---------------------------------------------------------------- phone notifications
+// A device that allowed notifications gets the student's reminder and the teacher's messages while the app is closed.
+const PUSH_OK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const REMIND = [[15, "ربع ساعة"], [60, "ساعة"], [180, "٣ ساعات"]];
+const clock = (ms) => new Date(ms).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" });
+function keyBytes(b64) { const raw = atob(b64.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); }
+async function pushSub() {
+  if (!PUSH_OK) return null;
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+// Run at every start: the device follows whoever is signed in on it now.
+async function syncPush() {
+  state.pushOn = false;
+  try {
+    const sub = await pushSub();
+    if (sub && Notification.permission === "granted") { await api("/api/push/subscribe", sub.toJSON()); state.pushOn = true; }
+  } catch (e) { /* stays off: the card on "بياناتي" offers to switch it on again */ }
+}
+async function enablePush() {
+  if (await Notification.requestPermission() !== "granted") throw new Error("المتصفح رفض الإشعارات للموقع ده. افتح إعدادات الموقع في المتصفح، اسمح بالإشعارات، وجرّب تاني.");
+  const reg = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const { key } = await api("/api/push/key");
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+  await api("/api/push/subscribe", sub.toJSON());
+  state.pushOn = true;
+}
+function pushCard() {
+  let body;
+  if (!PUSH_OK) body = IS_IOS && !navigator.standalone
+    ? `<p class="muted">على الآيفون الإشعارات بتشتغل بعد ما تضيف التطبيق للشاشة الرئيسية: دوس زرار المشاركة في المتصفح، اختار «إضافة إلى الشاشة الرئيسية»، وافتح التطبيق من الأيقونة الجديدة.</p>`
+    : `<p class="muted">المتصفح ده مش بيدعم الإشعارات. افتح التطبيق من متصفح كروم أو فايرفوكس.</p>`;
+  else if (Notification.permission === "denied") body = `<p class="muted">الإشعارات مقفولة للموقع ده من المتصفح. افتح إعدادات الموقع في المتصفح واسمح بالإشعارات، وبعدها حدّث الصفحة.</p>`;
+  else if (!state.pushOn) body = `<p class="muted">فعّلها عشان يوصلك تذكيرك ورسائل المدرس حتى والتطبيق مقفول.</p>
+    <button class="btn block" data-action="pushOn">فعّل الإشعارات</button>`;
+  else {
+    const due = state.me.reminder_at && state.me.reminder_at * 1000 > Date.now() ? state.me.reminder_at * 1000 : 0;
+    body = `<p class="muted">الإشعارات شغّالة على الجهاز ده. <button class="link" data-action="pushOff">إيقاف</button></p>` + (due
+      ? `<div class="row"><b class="grow">هفكّرك الساعة ${clock(due)}</b><button class="btn small ghost" data-action="remind" data-min="0">إلغاء التذكير</button></div>`
+      : `<b>فكّرني أرجع أحل بعد</b><div class="picks">${REMIND.map(([m, label]) => `<button class="pick" data-action="remind" data-min="${m}">${label}</button>`).join("")}
+          <button class="pick" data-action="remindOther">مدة تانية</button></div>
+        <div class="row" id="remind-other" hidden><input type="number" id="remind-min" min="1" max="1440" inputmode="numeric" placeholder="عدد الدقايق">
+          <button class="btn small" data-action="remindCustom">ظبّط</button></div>`);
+  }
+  return `<div class="card" id="push-card"><h3>${ic("grandstand")}الإشعارات والتذكير</h3>${body}</div>`;
+}
+function redrawPush() { const card = $("#push-card"); if (card) card.outerHTML = pushCard(); }
+async function setReminder(minutes) {
+  try {
+    const r = await api("/api/reminder", { minutes });
+    state.me.reminder_at = r.reminder_at;
+    toast(r.reminder_at ? `تمام، هفكّرك الساعة ${clock(r.reminder_at * 1000)}.` : "التذكير اتلغى.");
+  } catch (e) { fail(e); }
+  redrawPush();
+}
+
 async function viewHome() {
   const me = state.me;
   const pct = Math.min(100, Math.round(100 * me.today_answers / me.daily_goal));
@@ -401,6 +459,7 @@ async function viewHome() {
     </div>
     ${me.role === "guest" ? `<div class="card"><p>أنت داخل كزائر: مش بتظهر في لوحة الشرف ومش بتكسب ألقاب، ولو خرجت تقدّمك بيضيع.</p>
       <button class="btn block" data-action="authTab" data-tab="register">اعمل حساب واحفظ تقدّمك</button></div>` : ""}
+    ${pushCard()}
     ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `
       <div class="row" style="margin-top:6px"><span class="chip gold grow">${esc(c.title)}</span>
       <button class="btn small gold" data-action="shareTitle" data-title="${esc(c.title)}" data-chapter="${esc(c.name)}" data-correct="${c.correct}">شارك اللقب</button></div>`).join("")}</div>` : ""}
@@ -721,14 +780,14 @@ async function viewBoards() {
 async function viewNotifications() {
   const list = await api("/api/notifications");
   state.me.unread = 0; drawShell();
-  const ICON = { title_lost: "flags", title_won: "laurel", badge: "medal" };
+  const ICON = { title_lost: "flags", title_won: "laurel", badge: "medal", teacher: "clipboard", reminder: "speedometer" };
   app.innerHTML = `<div class="card"><h2>${ic("grandstand")}الإشعارات</h2>${list.length ? list.map((n) => `<div class="chapter"><div>${ic(ICON[n.kind] || "pin-flag", "sm")}${esc(n.text)}</div>
     <span class="muted">${new Date(n.ts * 1000).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })}</span></div>`).join("")
     : `<div class="empty">مفيش إشعارات لسه.</div>`}</div>`;
 }
 
 // ---------------------------------------------------------------- teacher
-const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["feedback", "رسائل الطلبة"], ["streaks", "أبطال الالتزام"]];
+const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["feedback", "رسائل الطلبة"], ["broadcast", "إشعار للطلبة"], ["streaks", "أبطال الالتزام"]];
 // What a student's message is about, and the five answers to "how do you find the app?".
 const FB_KINDS = [["suggest", "اقتراح"], ["problem", "مشكلة"], ["complaint", "شكوى"]];
 const RATINGS = [[5, "ممتاز"], [4, "كويس"], [3, "عادي"], [2, "ضعيف"], [1, "مش عاجبني"]];
@@ -775,6 +834,14 @@ async function viewTeacher() {
         <p>${esc(r.text)}</p>
         <button class="btn small ghost" data-action="closeFeedback" data-id="${r.id}">تم</button></div>`).join("")
         : `<div class="card empty">مفيش رسائل جديدة من الطلبة.</div>`);
+  } else if (t === "broadcast") {
+    const b = await api("/api/teacher/broadcasts");
+    body = `<div class="card"><h3>ابعت إشعار لكل الطلبة</h3>
+      <p class="muted">الرسالة بتظهر تحت الجرس عند كل الطلبة، وبتوصل إشعار على موبايل اللي فعّل الإشعارات: ${num(b.students)} طالب على ${num(b.devices)} جهاز دلوقتي.</p>
+      <textarea id="bc-text" rows="3" maxlength="${b.max_chars}" placeholder="مثال: مراجعة الباب التالت النهاردة الساعة ٨"></textarea>
+      <button class="btn block" data-action="sendBroadcast">ابعت لكل الطلبة</button></div>` +
+      (b.rows.length ? `<div class="card"><h3>اللي اتبعت قبل كده</h3>${b.rows.map((r) => `<div class="chapter"><div>${esc(r.text)}</div>
+        <span class="muted">${new Date(r.ts * 1000).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })} · ${num(r.students)} طالب · ${r.devices === null ? "جارٍ الإرسال للموبايلات" : `وصل ${num(r.devices)} جهاز`}</span></div>`).join("")}</div>` : "");
   } else {
     const rows = await api("/api/teacher/streaks");
     body = `<p class="muted">الطلاب اللي مكمّلين ٣ أيام متتالية أو أكتر — المرشحون لجوائز الالتزام.</p><div class="card">` +
@@ -871,7 +938,11 @@ function endExperience(thanks) {
 const ACTIONS = {
   authTab: (el) => showAuth(el.dataset.tab),
   guest: () => api("/api/guest", {}).then(start).catch(fail),
-  logout: async () => { stopPlayTimers(); state.play = null; await api("/api/logout", {}).catch(() => {}); state.me = null; showAuth(); },
+  logout: async () => { stopPlayTimers(); state.play = null;
+    // The next person on this device must not get this account's notifications.
+    const sub = await pushSub().catch(() => null);
+    if (sub) await api("/api/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {});
+    await api("/api/logout", {}).catch(() => {}); state.me = null; showAuth(); },
   closeModal,
   goFirst: () => go(state.me.role === "teacher" ? "teacher" : "play"),
   openToday: () => { state.board = "d"; go("boards"); },
@@ -943,9 +1014,11 @@ const ACTIONS = {
   mNone: () => { for (const m of mistakeScope().inChapters) state.mOff.add(topicKey(m.chapter_id, m.lesson)); drawMistakes(false); },
   pause: () => { holdAuto(); modal(`<h3>هكمّل بعد…</h3><div class="picks col">${[["soon", "ما أعمل حاجة وأرجع على طول"], ["tomorrow", "بكره"], ["video", "ما أشوف الفيديو تاني الأول"], ["mirrors", "ما أعدّل المرايات بس"]].map(([why, label]) =>
     `<button class="btn ghost block" data-action="setPause" data-v="${why}">${label}</button>`).join("")}</div>
+    <p class="muted" style="margin:10px 0 0">أو فكّرني بعد:</p>
+    <div class="picks three">${REMIND.map(([m, label]) => `<button class="btn ghost" data-action="setPause" data-v="timer" data-min="${m}">${label}</button>`).join("")}</div>
     <button class="link" data-action="closeModal">إلغاء</button>`); },
   setPause: (el) => {
-    const p = state.play, why = el.dataset.v;
+    const p = state.play, why = el.dataset.v, mins = Number(el.dataset.min || 0);
     if (why === "mirrors") { closeModal(); toast("انجز يا خفيف", "dark"); return; }   // a joke choice: no pause, back to the question
     // "Tomorrow" comes due at the start of the next day; the other two have no set time.
     const next = new Date(); next.setHours(24, 0, 0, 0);
@@ -953,9 +1026,12 @@ const ACTIONS = {
     const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
     const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
     localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
-      base: p.base + p.done, timed: p.timed, log: p.log.slice(Math.floor(p.log.length / LAP) * LAP), lapBase: p.lapBase + Math.floor(p.log.length / LAP), bestMs: p.bestMs, label, why, until: why === "tomorrow" ? next.getTime() : null }));
+      base: p.base + p.done, timed: p.timed, log: p.log.slice(Math.floor(p.log.length / LAP) * LAP), lapBase: p.lapBase + Math.floor(p.log.length / LAP), bestMs: p.bestMs, label, why, until: why === "tomorrow" ? next.getTime() : why === "timer" ? Date.now() + mins * 60000 : null }));
     closeModal(); stopPlayTimers(); state.play = null;
-    toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
+    if (why === "timer") {
+      api("/api/reminder", { minutes: mins }).then((r) => { state.me.reminder_at = r.reminder_at; }).catch(fail);
+      toast(state.pushOn ? "اتحفظ مكانك، وهيوصلك إشعار في ميعادك." : "اتحفظ مكانك. فعّل الإشعارات من «بياناتي» عشان التذكير يوصلك والتطبيق مقفول.");
+    } else toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
     go("play");
   },
   dropPause: () => { localStorage.removeItem(pauseKey()); viewPlay().catch(fail); },
@@ -1001,6 +1077,20 @@ const ACTIONS = {
   closeFeedback: async (el) => {
     try { await api(`/api/teacher/feedback/${el.dataset.id}`, {}); await viewTeacher(); } catch (e) { fail(e); }
   },
+  pushOn: async () => { try { await enablePush(); toast("الإشعارات اتفعّلت على الجهاز ده.", "gold"); } catch (e) { fail(e); } redrawPush(); },
+  pushOff: async () => {
+    try { const sub = await pushSub(); if (sub) { await api("/api/push/unsubscribe", { endpoint: sub.endpoint }); await sub.unsubscribe(); } state.pushOn = false; }
+    catch (e) { fail(e); }
+    redrawPush();
+  },
+  remind: (el) => setReminder(Number(el.dataset.min)),
+  remindOther: () => { $("#remind-other").hidden = false; $("#remind-min").focus(); },
+  remindCustom: () => { const m = Math.round(Number($("#remind-min").value)); return m > 0 ? setReminder(m) : toast("اكتب عدد الدقايق الأول، مثلًا 30.", "bad"); },
+  sendBroadcast: async () => {
+    const text = $("#bc-text").value.trim();
+    if (!confirm(`الرسالة دي هتتبعت لكل الطلبة ومش هينفع تتسحب:\n\n${text}\n\nأبعتها؟`)) return;
+    try { const r = await api("/api/teacher/broadcast", { text }); toast(`اتبعتت لـ ${num(r.students)} طالب.`, "gold"); await viewTeacher(); } catch (e) { fail(e); }
+  },
   // What the gear sign is for; one message at a time however often it is pressed.
   gearInfo: () => {
     if ($("#toasts .gear-note")) return;
@@ -1035,6 +1125,7 @@ const VIEWS = { home: viewHome, play: viewPlay, mistakes: viewMistakes, boards: 
 
 async function start() {
   try { await refreshMe(); } catch (e) { return showAuth(); }
+  await syncPush();
   go(state.me.role === "teacher" ? "teacher" : "play");
 }
 // Tell the student once when the time they chose for coming back has arrived.
