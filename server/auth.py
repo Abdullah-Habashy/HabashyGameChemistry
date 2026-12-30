@@ -48,7 +48,8 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(digest.hex(), digest_hex)
 
 
-def create_user(conn: sqlite3.Connection, name: str, phone: str, password: str, role: str = "student") -> int:
+def _checked(name: str, phone: str, password: str) -> tuple[str, str]:
+    """The cleaned name and phone, or an AuthError naming what to fix."""
     name = re.sub(r"\s+", " ", (name or "")).strip()
     phone = normalize_phone(phone)
     if len(name) < 5 or " " not in name:
@@ -59,14 +60,43 @@ def create_user(conn: sqlite3.Connection, name: str, phone: str, password: str, 
         raise AuthError("رقم الموبايل غير صحيح: لازم 11 رقمًا ويبدأ بـ 010 أو 011 أو 012 أو 015.")
     if len(password or "") < 6:
         raise AuthError("كلمة السر قصيرة: لازم 6 حروف أو أرقام على الأقل.")
+    return name, phone
+
+
+_TAKEN = "رقم الموبايل ده مسجّل قبل كده. ادخل بحسابك من تبويب «دخول»."
+
+
+def create_user(conn: sqlite3.Connection, name: str, phone: str, password: str, role: str = "student") -> int:
+    name, phone = _checked(name, phone, password)
     try:
         cur = conn.execute(
             "INSERT INTO users(name, phone, pw_hash, role, created_ts) VALUES(?,?,?,?,?)",
             (name, phone, hash_password(password), role, now_ts()),
         )
     except sqlite3.IntegrityError:
-        raise AuthError("رقم الموبايل ده مسجّل قبل كده. ادخل بحسابك من تبويب «دخول».") from None
+        raise AuthError(_TAKEN) from None
     return cur.lastrowid
+
+
+def create_guest(conn: sqlite3.Connection) -> int:
+    """A visitor who skipped sign-up: solves questions, stays off the boards, cannot log in again."""
+    cur = conn.execute(
+        "INSERT INTO users(name, phone, pw_hash, role, created_ts) VALUES(?,?,?,?,?)",
+        ("زائر", f"guest-{secrets.token_hex(8)}", "none", "guest", now_ts()),
+    )
+    return cur.lastrowid
+
+
+def upgrade_guest(conn: sqlite3.Connection, user_id: int, name: str, phone: str, password: str) -> None:
+    """Turn a guest into a student account, keeping everything they solved."""
+    name, phone = _checked(name, phone, password)
+    try:
+        conn.execute(
+            "UPDATE users SET name=?, phone=?, pw_hash=?, role='student' WHERE id=? AND role='guest'",
+            (name, phone, hash_password(password), user_id),
+        )
+    except sqlite3.IntegrityError:
+        raise AuthError(_TAKEN) from None
 
 
 def login(conn: sqlite3.Connection, phone: str, password: str) -> int:

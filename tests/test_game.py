@@ -255,6 +255,24 @@ def test_http_api_roundtrip(conn):
         assert client.post("/api/answer", json={"question_id": q["id"], "choice": 0}).status_code == 403
 
 
+def test_guest_solves_off_the_boards_then_keeps_progress_on_signup(conn):
+    with TestClient(app) as client:
+        assert client.post("/api/guest", json={}).status_code == 200
+        me = client.get("/api/me").json()
+        assert me["role"] == "guest" and me["name"] == "زائر"
+        q = client.post("/api/question/next", json={"chapter_id": 1, "source": "new"}).json()["question"]
+        real = conn.execute("SELECT correct FROM questions WHERE id=?", (q["id"],)).fetchone()["correct"]
+        assert client.post("/api/answer", json={"question_id": q["id"], "choice": real}).json()["correct"]
+        assert client.get("/api/board/period/d").json()["rows"] == []
+        ok = client.post("/api/register", json={"name": "منى علي", "phone": "01055555555", "password": "secret1"})
+        assert ok.status_code == 200
+        me = client.get("/api/me").json()
+        assert me["role"] == "student" and me["name"] == "منى علي" and me["solved"] == 1
+        boards.clear_cache()  # the empty board above is kept for 20 seconds
+        assert client.get("/api/board/period/d").json()["rows"][0]["name"] == "منى علي"
+        assert conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"] == 1
+
+
 def test_graphs_equations_and_replace_import(conn, tmp_path):
     uid = make_user(conn, 1)
     row = conn.execute("SELECT * FROM questions WHERE ext_id='idea-1837'").fetchone()  # one drawing per option

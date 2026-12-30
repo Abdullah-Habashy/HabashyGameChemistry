@@ -278,7 +278,9 @@ function showAuth(tab = "login", error = "") {
         <label>كلمة السر${reg ? " (6 حروف أو أرقام على الأقل)" : ""}</label><input type="password" name="password" required autocomplete="${reg ? "new-password" : "current-password"}" dir="ltr">
         <button class="btn block">${reg ? "إنشاء الحساب" : "دخول"}</button>
       </form>
-    </div></div>`;
+    </div>
+    ${state.me ? "" : `<button class="btn ghost block skip" data-action="guest">تجاوز</button>
+    <p class="muted skip-note">دخول من غير تسجيل: تحل عادي، بس مش هتظهر في لوحة الشرف.</p>`}</div>`;
   $("#auth-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target));
@@ -335,6 +337,8 @@ async function viewHome() {
       <div class="progress goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${me.daily_goal}" aria-valuenow="${Math.min(me.today_answers, me.daily_goal)}"><i style="width:${pct}%"></i></div>
       <p class="muted">${goalText}${streakHint}</p>
     </div>
+    ${me.role === "guest" ? `<div class="card"><p>أنت داخل كزائر: مش بتظهر في لوحة الشرف ومش بتكسب ألقاب، ولو خرجت تقدّمك بيضيع.</p>
+      <button class="btn block" data-action="authTab" data-tab="register">اعمل حساب واحفظ تقدّمك</button></div>` : ""}
     ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `
       <div class="row" style="margin-top:6px"><span class="chip gold grow">${esc(c.title)}</span>
       <button class="btn small gold" data-action="shareTitle" data-title="${esc(c.title)}" data-chapter="${esc(c.name)}" data-correct="${c.correct}">شارك اللقب</button></div>`).join("")}</div>` : ""}
@@ -764,6 +768,7 @@ async function shareSend() {
 // ---------------------------------------------------------------- actions
 const ACTIONS = {
   authTab: (el) => showAuth(el.dataset.tab),
+  guest: () => api("/api/guest", {}).then(start).catch(fail),
   logout: async () => { stopPlayTimers(); state.play = null; await api("/api/logout", {}).catch(() => {}); state.me = null; showAuth(); },
   closeModal,
   goFirst: () => go(state.me.role === "teacher" ? "teacher" : "play"),
@@ -901,7 +906,7 @@ async function start() {
 }
 // Tell the student once when the time they chose for coming back has arrived.
 setInterval(() => {
-  if (!state.me || state.me.role !== "student") return;
+  if (!state.me || state.me.role === "teacher") return;
   const p = loadPause();
   if (!p || !p.until || p.told || Date.now() < p.until) return;
   localStorage.setItem(pauseKey(), JSON.stringify({ ...p, told: true }));

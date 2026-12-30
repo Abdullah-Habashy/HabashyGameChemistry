@@ -37,7 +37,7 @@ def current_user(conn=Depends(get_conn), token: str | None = Cookie(default=None
 
 
 def student(user=Depends(current_user)):
-    if user["role"] != "student":
+    if user["role"] not in ("student", "guest"):
         raise HTTPException(403, "حساب المدرس للمتابعة فقط ولا يحل الأسئلة. ادخل بحساب طالب للتجربة.")
     return user
 
@@ -64,9 +64,21 @@ def _set_cookie(response: Response, token: str) -> None:
 # ---------------------------------------------------------------- accounts
 
 @app.post("/api/register")
-def register(response: Response, data: dict = Body(...), conn=Depends(get_conn)):
-    user_id = auth.create_user(conn, data.get("name", ""), data.get("phone", ""), data.get("password", ""))
+def register(response: Response, data: dict = Body(...), conn=Depends(get_conn),
+             token: str | None = Cookie(default=None, alias=COOKIE)):
+    details = (data.get("name", ""), data.get("phone", ""), data.get("password", ""))
+    visitor = auth.user_for_token(conn, token)
+    if visitor is not None and visitor["role"] == "guest":
+        auth.upgrade_guest(conn, visitor["id"], *details)  # keeps what the guest already solved
+        return {"ok": True}
+    user_id = auth.create_user(conn, *details)
     _set_cookie(response, auth.new_session(conn, user_id))
+    return {"ok": True}
+
+
+@app.post("/api/guest")
+def guest(response: Response, conn=Depends(get_conn)):
+    _set_cookie(response, auth.new_session(conn, auth.create_guest(conn)))
     return {"ok": True}
 
 

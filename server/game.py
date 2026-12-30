@@ -168,6 +168,8 @@ def _bump_counts(conn, user_id: int, now: int, points: float = 1) -> None:
 
 
 def _check_title(conn, user: sqlite3.Row, chapter_id: int, now: int, events: list) -> None:
+    if user["role"] != "student":
+        return
     mine = conn.execute(
         "SELECT correct FROM user_chapter WHERE user_id=? AND chapter_id=?", (user["id"], chapter_id)
     ).fetchone()["correct"]
