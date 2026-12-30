@@ -151,10 +151,49 @@ function sfx(name, vol = 0.5, rate = 1) {
     a.pause(); a.currentTime = 0; a.volume = vol; a.preservesPitch = false; a.playbackRate = rate; a.play().catch(() => {});
   } catch (e) { /* a missing or blocked sound never stops the run */ }
 }
-let crowd = null;
+// The sounds of a run are fetched before the first answer, so the first ding does not wait for a download.
+function warmSounds() {
+  if (!soundOn) return;
+  for (const name of ["ding", "honk", "shift", "tick", "brake"]) {
+    if (!SFX[name]) { try { SFX[name] = Object.assign(new Audio(`/static/sfx/${name}.mp3`), { preload: "auto" }); SFX[name].load(); } catch (e) { /* no sound */ } }
+  }
+}
+const CROWD_VOL = 0.09;
+let crowd = null, crowdFade = null;
+// The crowd's level slides to its target instead of jumping.
+function fadeCrowd(to, ms, then) {
+  clearInterval(crowdFade);
+  if (!crowd) return then && then();
+  const from = crowd.volume, t0 = Date.now();
+  crowdFade = setInterval(() => {
+    const k = Math.min(1, (Date.now() - t0) / ms);
+    crowd.volume = from + (to - from) * k;
+    if (k >= 1) { clearInterval(crowdFade); then && then(); }
+  }, 40);
+}
+const windowLabel = () => (soundOn ? "اقفل الإزاز (كتم الصوت)" : "افتح الإزاز (شغّل الصوت)");
+// Muting while solving: a small square shows the car window going up, and the noise outside fades with it.
+function windowSound() {
+  const closing = soundOn;
+  document.querySelectorAll(".glass-box").forEach((b) => b.remove());
+  const box = document.createElement("div");
+  box.className = "glass-box " + (closing ? "up" : "down");
+  box.innerHTML = `<svg viewBox="0 0 120 84" aria-hidden="true"><defs><clipPath id="door-win"><path d="M12 74 30 18q3-8 12-8h56q10 0 10 10v54z"/></clipPath>
+    <linearGradient id="door-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bff4ff" stop-opacity=".85"/><stop offset=".5" stop-color="#3de8ff" stop-opacity=".4"/><stop offset="1" stop-color="#bff4ff" stop-opacity=".7"/></linearGradient></defs>
+    <g clip-path="url(#door-win)"><rect width="120" height="84" fill="#070b1d"/><g class="waves" fill="none" stroke="#ffb347" stroke-width="3" stroke-linecap="round"><path d="M50 36a10 10 0 0 1 0 14"/><path d="M60 29a20 20 0 0 1 0 28"/><path d="M70 22a30 30 0 0 1 0 42"/></g>
+    <rect class="pane" width="120" height="84" fill="url(#door-glass)"/></g>
+    <path d="M12 74 30 18q3-8 12-8h56q10 0 10 10v54z" fill="none" stroke="#dfe5ff" stroke-width="3.5" stroke-linejoin="round"/></svg><b>${closing ? "الصوت اتكتم" : "الصوت رجع"}</b>`;
+  document.body.append(box);
+  const done = () => { localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton();
+    const b = $("#window-btn"); if (b) b.textContent = windowLabel(); };
+  if (closing) fadeCrowd(0, 420, () => { soundOn = false; ambience(false); done(); });
+  else { soundOn = true; unlockSound(); warmSounds(); if (crowd) crowd.volume = 0; ambience(Boolean(state.play)); fadeCrowd(CROWD_VOL, 420); done(); }
+  setTimeout(() => box.classList.add("out"), 1100);
+  setTimeout(() => box.remove(), 1500);
+}
 function ambience(on) {
   if (on && soundOn) {
-    crowd = crowd || Object.assign(new Audio("/static/sfx/crowd.mp3"), { loop: true, volume: 0.09 });
+    crowd = crowd || Object.assign(new Audio("/static/sfx/crowd.mp3"), { loop: true, volume: CROWD_VOL });
     if (crowd.paused) crowd.play().catch(() => {});
   } else if (crowd) crowd.pause();
 }
@@ -442,11 +481,12 @@ async function viewHome() {
     </div>
     <div class="card"><h3>${ic("track")}حلبات الأبواب</h3>${me.chapters.map((c) => {
       const p = c.total ? Math.round(100 * c.correct / c.total) : 0;
-      return `<div class="chapter">
+      return `<div class="chapter ${c.locked ? "shut" : ""}">
         <div class="row">${ic(chapterTrack(c.id), "sm")}<span class="grow">${esc(c.name)}</span><b>${num(p)}٪</b></div>
         ${track(p)}
         <div class="row wrap"><span class="muted grow">${num(c.correct)} من ${num(c.total)} سؤال${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
-        <button class="btn small ghost" data-go="play" data-chapter="${c.id}">${c.correct || c.mistakes ? "يلا نكمل حل" : "ابدأ حل"}</button></div></div>`;
+        ${c.locked ? `<span class="chip shut-chip"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>مقفول</span>`
+          : `<button class="btn small ghost" data-go="play" data-chapter="${c.id}">${c.correct || c.mistakes ? "يلا نكمل حل" : "ابدأ حل"}</button>`}</div></div>`;
     }).join("")}</div>`;
   app.innerHTML = `
     <div class="card hero driver">
@@ -486,11 +526,20 @@ const pick = (action, value, label, on, more = "", cls = "") =>
 // "أولًا: ..." keeps only what follows the ordinal, so the button stays short.
 const shortLesson = (lesson) => { const cut = lesson.indexOf(": "); return cut > 0 && cut < 14 ? lesson.slice(cut + 2) : lesson; };
 function chapterPick(action, c, on, more = "", photo = false) {
+  // A chapter the teacher closed is shown faded with a lock, and does not answer a tap.
+  const shut = photo && c.locked;
+  if (shut) more += " disabled";
   const cut = c.name.indexOf(": ");
   const label = cut > 0 ? `<b>${esc(c.name.slice(0, cut))}</b><small>${esc(c.name.slice(cut + 2))}</small>` : `<b>${esc(c.name)}</b>`;
-  return pick(action, c.id, ic(chapterTrack(c.id)) + label, on, more, `ch ch${chapterNo(c.id)}${photo ? " photo" : ""}`);
+  return pick(action, c.id, ic(chapterTrack(c.id)) + label + (shut ? `<i class="shut"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>مقفول</i>` : ""), on && !shut, more, `ch ch${chapterNo(c.id)}${photo ? " photo" : ""}${shut ? " shut" : ""}`);
 }
 
+// Only an open chapter can be the chosen one; when a single chapter is open it is chosen already.
+function settleChapter() {
+  const open = state.me.chapters.filter((c) => !c.locked);
+  if (state.chapterId && !open.some((c) => c.id === state.chapterId)) { state.chapterId = 0; state.topics.clear(); }
+  if (!state.chapterId && open.length === 1 && open.length < state.me.chapters.length) state.chapterId = open[0].id;
+}
 function drawPlayPicks() {
   const box = $("#play-picks");
   if (!box) return;
@@ -539,6 +588,7 @@ async function viewPlay() {
         <button class="btn block" data-action="sendExperience">ابعت</button></div>
       <button class="link" data-action="skipExperience">مش دلوقتي</button></div>` : ""}`;
   state.startOpen = false;
+  settleChapter();
   drawPlayPicks(); drawStart();
   state.topicList = await api("/api/topics");
   // Only topics of the chosen chapter may stay picked: others would silently widen the choice.
@@ -548,16 +598,24 @@ async function viewPlay() {
 }
 
 // ---------------------------------------------------------------- solving, one question at a time
+const fetchNext = (p) => api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen, topics: p.topics });
+// The next question is asked for while the student reads the result of this one, so moving on does not wait for the network.
+function fetchAhead(p) { p.ahead = fetchNext(p); p.ahead.catch(() => {}); }
 async function loadQuestion() {
   const p = state.play;
   stopPlayTimers();
-  const data = await api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen, topics: p.topics, timed: p.timed });
+  const ahead = p.ahead; p.ahead = null;
+  const data = (ahead && await ahead.catch(() => null)) || await fetchNext(p);
   if (state.play !== p) return;
   p.question = data.question;
   p.result = null; p.expired = false; p.auto = false;
   if (p.question) p.seen.push(p.question.id);
   p.shownAt = Date.now(); p.ticked = 0;
-  if (p.question && p.timed) { p.endsAt = Date.now() + state.me.timed_seconds * 1000; questionTick = setInterval(tickQuestion, 250); }
+  if (p.question && p.timed) {
+    // The clock of a timed question starts on the server when the question reaches the screen.
+    api("/api/question/shown", { question_id: p.question.id }).catch(() => {});
+    p.endsAt = Date.now() + state.me.timed_seconds * 1000; questionTick = setInterval(tickQuestion, 250);
+  }
   drawPractice();
 }
 
@@ -572,7 +630,7 @@ function tickQuestion() {
   if (el) { el.innerHTML = lightsBody(left); el.classList.toggle("low", left <= 5); el.classList.toggle("mid", left > 5 && left <= state.me.timed_seconds * 2 / 3); }
   // An answer already on its way to the server is judged there, not cut off here.
   if (left > 0 && left <= 5 && left !== p.ticked) { p.ticked = left; playTick(); }
-  if (left <= 0 && !p.busy) { p.expired = true; p.log.push("out"); playBrake(); stopPlayTimers(); drawPractice(); }
+  if (left <= 0 && !p.busy) { p.expired = true; p.log.push("out"); playBrake(); stopPlayTimers(); fetchAhead(p); drawPractice(); }
 }
 // Stops the automatic move to the next question, e.g. when the student wants to read or report.
 // The clock of a timed question, as the five lamps over a starting grid: they go out one by one.
@@ -685,7 +743,8 @@ function drawPractice() {
     <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}<div class="opts">${options}</div>
     <p class="q-where">${esc(q.chapter || "")}${q.lesson ? ` · ${esc(q.lesson)}` : ""}</p>${feedback}
     <div class="row q-foot"><button class="link faint" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ</button>
-      <span class="grow"></span><button class="pause-btn" data-action="pause">⏸ توقف مؤقتًا</button></div></div>` + sectors + bar;
+      <span class="grow"></span><button class="pause-btn" data-action="pause">⏸ توقف مؤقتًا</button></div>
+    <button class="pause-btn window-btn" id="window-btn" data-action="windowSound">${windowLabel()}</button></div>` + sectors + bar;
 }
 
 // ---------------------------------------------------------------- mistakes
@@ -805,6 +864,10 @@ async function viewTeacher() {
       <div class="stat"><b>${num(o.attempts)}</b><span>إجمالي الإجابات</span></div>
       <div class="stat"><b>${num(o.open_reports)}</b><span>بلاغ مفتوح</span></div>
       <div class="stat"><b>${num(o.open_feedback)}</b><span>رسالة من الطلبة</span></div></div>
+      <div class="card"><h3>الأبواب المفتوحة للطلبة</h3>
+        <p class="muted">الباب المقفول بيظهر للطالب باهت وما يقدرش يحل منه. أسئلته ونتايج الطلبة فيه محفوظة زي ما هي.</p>
+        ${o.chapters.map((c) => `<div class="row lock-row"><span class="grow">${esc(c.name)}</span>
+          <button class="btn small ${c.locked ? "ghost" : ""}" data-action="lockChapter" data-id="${c.id}" data-locked="${c.locked ? 1 : 0}">${c.locked ? "مقفول · افتحه" : "مفتوح · اقفله"}</button></div>`).join("")}</div>
       <div class="card"><h3>مستوى الطلاب في كل باب</h3><table><tr><th>الباب</th><th>الأسئلة</th><th>أول محاولة</th><th>نسبة الصح</th></tr>
       ${o.chapters.map((c) => `<tr><td>${esc(c.name)}</td><td>${num(c.questions)}</td><td>${num(c.attempts)}</td><td>${c.percent === null ? "—" : num(c.percent) + "٪"}</td></tr>`).join("")}</table></div>`;
   } else if (t === "hardest") {
@@ -946,7 +1009,8 @@ const ACTIONS = {
   closeModal,
   goFirst: () => go(state.me.role === "teacher" ? "teacher" : "play"),
   openToday: () => { state.board = "d"; go("boards"); },
-  toggleSound: () => { soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); } ambience(Boolean(state.play)); },
+  toggleSound: () => { clearInterval(crowdFade); soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); if (crowd) crowd.volume = CROWD_VOL; } ambience(Boolean(state.play)); },
+  windowSound,
   boardTab: (el) => { state.board = el.dataset.tab; viewBoards().catch(fail); },
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
   shareTitle: (el) => shareTitle(el).catch(fail),
@@ -962,7 +1026,10 @@ const ACTIONS = {
     const pairs = [...new Set(picked.map((m) => topicKey(m.chapter_id, m.lesson)))].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
     startPlay("mistakes", { chapterId: 0, topics: filtered ? pairs : [], total: picked.length, base: 0 });
   },
-  nextQuestion: () => loadQuestion().catch(fail),
+  lockChapter: async (el) => {
+    try { await api(`/api/teacher/chapters/${el.dataset.id}`, { locked: el.dataset.locked !== "1" }); await refreshMe(); await viewTeacher(); } catch (e) { fail(e); }
+  },
+  nextQuestion: (el) => { el.disabled = true; el.classList.add("going"); loadQuestion().catch(fail); },
   answer: async (el) => {
     const p = state.play;
     if (!p || p.result || p.busy) return;
@@ -970,11 +1037,14 @@ const ACTIONS = {
     p.busy = true; p.chosen = Number(el.dataset.k);
     const took = Date.now() - p.shownAt, before = p.combo;
     unlockSound();
+    // The tap shows at once: the choice lights up and the others lock, before the server has answered.
+    el.classList.add("picked"); app.querySelectorAll(".opt").forEach((b) => { b.disabled = true; });
     try {
       const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen, timed: p.timed });
       if (state.play !== p) return;
       stopPlayTimers();
       p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo;
+      fetchAhead(p);
       // In a timed run the quickest right answer so far is the purple one, like a fastest lap.
       p.fastNow = Boolean(p.timed && r.correct && (!p.bestMs || took < p.bestMs));
       if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
@@ -1038,6 +1108,7 @@ const ACTIONS = {
   resumePause: () => {
     const saved = loadPause();
     if (!saved) return viewPlay().catch(fail);
+    if (saved.source !== "mistakes" && state.me.chapters.some((c) => c.id === saved.chapterId && c.locked)) return toast("الباب ده مقفول دلوقتي. هتكمّل منه لما المدرس يفتحه.", "bad");
     localStorage.removeItem(pauseKey());
     if (saved.source !== "mistakes") { state.chapterId = saved.chapterId; state.topics = new Set(saved.topics.map(([c, l]) => topicKey(c, l))); }
     startPlay(saved.source, saved, Boolean(saved.timed));
@@ -1118,6 +1189,7 @@ function startPlay(source, saved = null, timed = false) {
   state.view = source === "mistakes" ? "mistakes" : "play";
   syncHistory();
   drawShell(); window.scrollTo(0, 0);
+  warmSounds();
   loadQuestion().catch(fail);
 }
 

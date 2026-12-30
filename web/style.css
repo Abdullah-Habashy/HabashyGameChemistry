@@ -403,3 +403,25 @@ body { padding-bottom: 0; }
 #remind-other { margin-top: 8px; } #remind-other input { flex: 1; min-width: 0; margin: 0; }
 #push-card .link { display: inline; padding: 0; }
 #modal .picks.three .btn { flex: 1; white-space: nowrap; padding-inline: 6px; font-size: 14px; }
+/* The strip over the question is sharp: the whole chapter photo at one end, on a plain dark band tinted with the chapter's colour. */
+.q-card .q-banner::before { inset: 0; filter: none; background: linear-gradient(90deg, color-mix(in srgb, var(--ch) 26%, #0b1026), #0b1026 75%); }
+/* A tapped answer lights up at once, and the next button shows it was pressed, while the server is still answering. */
+.opt.picked { border-color: var(--cyan); box-shadow: 0 0 14px rgba(61,232,255,.45); }
+.next-bar .next.going { opacity: .55; }
+/* A closed chapter: faded, grey, with a lock; it does not answer a tap. */
+.pick.photo.shut { opacity: .45; filter: grayscale(1); cursor: default; }
+.pick.photo .shut { position: absolute; top: 8px; inset-inline-end: 8px; display: flex; align-items: center; gap: 4px; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: rgba(4,7,20,.8); border-radius: 99px; padding: 2px 9px; }
+.pick.photo .shut .ic, .shut-chip .ic { color: inherit; margin: 0; width: 14px; height: 14px; }
+.chapter.shut { opacity: .5; } .shut-chip { display: inline-flex; align-items: center; gap: 4px; }
+.lock-row { padding: 6px 0; } .lock-row .btn { white-space: nowrap; flex: none; }
+/* Muting from the question: the window button, and the small square where the glass goes up or down. */
+.window-btn { display: block; width: 100%; margin-top: 10px; padding: 7px 12px; }
+.glass-box { position: fixed; z-index: 60; top: 50%; left: 50%; width: 170px; padding: 14px 14px 10px; transform: translate(-50%, -50%); text-align: center;
+  background: var(--card); border-radius: 18px; box-shadow: 0 0 0 1px var(--edge), 0 12px 40px rgba(0,0,0,.6); transition: opacity .35s; pointer-events: none; }
+.glass-box.out { opacity: 0; } .glass-box svg { display: block; width: 100%; } .glass-box b { display: block; margin-top: 6px; font-size: 15px; }
+.glass-box .pane { animation: glass-up .42s cubic-bezier(.3,.7,.3,1) both; } .glass-box.down .pane { animation-name: glass-down; }
+.glass-box .waves { animation: waves-off .42s ease-out both; } .glass-box.down .waves { animation-name: waves-on; }
+@keyframes glass-up { from { transform: translateY(70px); } to { transform: none; } }
+@keyframes glass-down { from { transform: none; } to { transform: translateY(70px); } }
+@keyframes waves-off { from { opacity: 1; } to { opacity: .12; } }
+@keyframes waves-on { from { opacity: .12; } to { opacity: 1; } }

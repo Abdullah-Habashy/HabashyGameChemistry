@@ -53,6 +53,11 @@ def _chapter_names(conn: sqlite3.Connection) -> dict[int, str]:
 MAX_TOPICS = 100
 
 
+def locked_chapters(conn: sqlite3.Connection) -> set[int]:
+    """Chapters the teacher has closed: their questions stay in the bank, but no new ones are served."""
+    return {r["id"] for r in conn.execute("SELECT id FROM chapters WHERE locked = 1")}
+
+
 def _scope_filter(chapter_id: int | None, topics) -> tuple[str, list]:
     """SQL condition and parameters limiting questions to a chapter and/or chosen topics.
 
@@ -84,9 +89,11 @@ def topics(conn, user_id: int) -> list[dict]:
         (user_id,),
     ).fetchall()
     names = _chapter_names(conn)
+    locked = locked_chapters(conn)
     out: dict[int, dict] = {}
     for r in rows:
-        chapter = out.setdefault(r["chapter_id"], {"id": r["chapter_id"], "name": names.get(r["chapter_id"], ""), "topics": []})
+        chapter = out.setdefault(r["chapter_id"], {"id": r["chapter_id"], "name": names.get(r["chapter_id"], ""),
+                                                  "locked": r["chapter_id"] in locked, "topics": []})
         chapter["topics"].append({"lesson": r["lesson"], "total": r["total"], "solved": r["solved"] or 0, "done": r["done"]})
     return list(out.values())
 
@@ -104,10 +111,15 @@ def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclu
             f"{chapter_sql}{exclude_sql} ORDER BY RANDOM() LIMIT 1"
         )
     else:
+        if chapter_id and chapter_id in locked_chapters(conn):
+            name = _chapter_names(conn).get(chapter_id, "")
+            raise GameError(f"«{name}» مقفول دلوقتي. اختار باب مفتوح، والمدرس هيفتح الباب ده في وقته.")
         sql = (
             "SELECT q.* FROM questions q LEFT JOIN user_question uq "
             "ON uq.question_id = q.id AND uq.user_id = ? "
-            f"WHERE q.active = 1 AND uq.question_id IS NULL{chapter_sql}{exclude_sql} "
+            "WHERE q.active = 1 AND uq.question_id IS NULL "
+            "AND q.chapter_id NOT IN (SELECT id FROM chapters WHERE locked = 1)"
+            f"{chapter_sql}{exclude_sql} "
             "ORDER BY RANDOM() LIMIT 1"
         )
     params.extend(scope_params)

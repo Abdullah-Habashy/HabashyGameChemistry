@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS chapters (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
     title TEXT NOT NULL,
-    sort INTEGER NOT NULL DEFAULT 0
+    sort INTEGER NOT NULL DEFAULT 0,
+    locked INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS questions (
     id INTEGER PRIMARY KEY,
@@ -202,6 +203,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE questions ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'")
         if "sure" not in {r["name"] for r in conn.execute("PRAGMA table_info(reports)")}:
             conn.execute("ALTER TABLE reports ADD COLUMN sure INTEGER NOT NULL DEFAULT 1")
+        if "locked" not in {r["name"] for r in conn.execute("PRAGMA table_info(chapters)")}:
+            conn.execute("ALTER TABLE chapters ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
         if conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0:
             added = import_questions(conn, config.SEED_PATH)
             print(f"Database was empty: imported {added} sample questions from {config.SEED_PATH.name}")

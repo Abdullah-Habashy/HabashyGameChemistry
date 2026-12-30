@@ -200,7 +200,7 @@ def profile(conn, user) -> dict:
     # Questions solved, not points: a timed answer is worth more than one point on the boards.
     solved = conn.execute("SELECT COALESCE(SUM(correct), 0) AS correct FROM user_chapter WHERE user_id=?", (uid,)).fetchone()
     chapters = conn.execute(
-        "SELECT c.id, c.name, c.title, "
+        "SELECT c.id, c.name, c.title, c.locked, "
         "(SELECT COUNT(*) FROM questions q WHERE q.chapter_id = c.id AND q.active = 1) AS total, "
         "COALESCE(uc.correct, 0) AS correct, COALESCE(uc.attempted, 0) AS attempted, "
         "(SELECT COUNT(*) FROM user_question uq JOIN questions q ON q.id = uq.question_id "
@@ -226,7 +226,7 @@ def profile(conn, user) -> dict:
         "first_attempts": user["first_attempts"],
         "accuracy": round(100 * user["first_correct"] / user["first_attempts"], 1) if user["first_attempts"] else None,
         "mistakes": sum(c["mistakes"] for c in chapters),
-        "chapters": [dict(c) | {"holds_title": bool(c["holds_title"])} for c in chapters],
+        "chapters": [dict(c) | {"holds_title": bool(c["holds_title"]), "locked": bool(c["locked"])} for c in chapters],
         "badges": [dict(b) for b in conn.execute(
             "SELECT code, label, ts FROM badges WHERE user_id=? ORDER BY ts DESC", (uid,))],
         "unread": conn.execute(
@@ -245,7 +245,7 @@ def teacher_overview(conn) -> dict:
     day = day_key(today())
     one = lambda sql, *a: conn.execute(sql, a).fetchone()[0]  # noqa: E731
     chapters = conn.execute(
-        "SELECT c.id, c.name, "
+        "SELECT c.id, c.name, c.locked, "
         "(SELECT COUNT(*) FROM questions q WHERE q.chapter_id=c.id AND q.active=1) AS questions, "
         "COUNT(a.id) AS attempts, COALESCE(SUM(a.is_correct), 0) AS correct "
         "FROM chapters c LEFT JOIN questions q ON q.chapter_id = c.id "
@@ -262,7 +262,8 @@ def teacher_overview(conn) -> dict:
         "open_reports": one("SELECT COUNT(*) FROM reports WHERE status='open'"),
         "open_feedback": one("SELECT COUNT(*) FROM feedback WHERE status='open'"),
         "chapters": [
-            dict(c) | {"percent": round(100 * c["correct"] / c["attempts"], 1) if c["attempts"] else None}
+            dict(c) | {"percent": round(100 * c["correct"] / c["attempts"], 1) if c["attempts"] else None,
+                       "locked": bool(c["locked"])}
             for c in chapters if c["questions"]
         ],
     }

@@ -224,6 +224,8 @@ def test_http_api_roundtrip(conn):
         assert dup.status_code == 400 and "مسجّل" in dup.json()["detail"]
 
         q = client.post("/api/question/next", json={"chapter_id": 1, "source": "new"}).json()["question"]
+        assert client.post("/api/question/shown", json={"question_id": q["id"]}).json() == {"ok": True}
+        assert client.post("/api/question/shown", json={"question_id": "x"}).status_code == 400
         assert "correct" not in q
         real = conn.execute("SELECT correct FROM questions WHERE id=?", (q["id"],)).fetchone()["correct"]
         res = client.post("/api/answer", json={"question_id": q["id"], "choice": real}).json()
@@ -252,6 +254,11 @@ def test_http_api_roundtrip(conn):
         assert conn.execute("SELECT active FROM questions WHERE id=?", (q["id"],)).fetchone()["active"] == 0
         assert client.get("/api/teacher/hardest").status_code == 200
         assert client.get("/api/teacher/streaks").status_code == 200
+        assert client.post("/api/teacher/chapters/3", json={"locked": True}).json() == {"ok": True, "locked": True}
+        assert [c["locked"] for c in client.get("/api/teacher/overview").json()["chapters"]] == [False, False, True, False]
+        assert client.post("/api/teacher/chapters/3", json={"locked": False}).status_code == 200
+        assert client.post("/api/teacher/chapters/77", json={"locked": True}).status_code == 404
+        assert client.post("/api/question/shown", json={"question_id": q["id"]}).status_code == 403
         assert client.post("/api/answer", json={"question_id": q["id"], "choice": 0}).status_code == 403
 
 
@@ -406,3 +413,18 @@ def test_phone_notifications_reminder_and_teacher_message(conn, monkeypatch):
     monkeypatch.setattr(push, "_deliver", lambda sub, payload: "gone")
     assert push.send_now(conn, None, "x", "y") == 0
     assert conn.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0] == 0
+
+
+def test_closed_chapter_serves_no_new_questions(conn):
+    uid = make_user(conn, 1)
+    conn.execute("UPDATE chapters SET locked=1 WHERE id IN (2, 3, 4)")
+    assert [c["locked"] for c in game.topics(conn, uid)] == [False, True, True, True]
+    profile = boards.profile(conn, conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
+    assert [c["locked"] for c in profile["chapters"]] == [False, True, True, True] and profile["chapters"][1]["total"] == 638
+    with pytest.raises(game.GameError):
+        game.next_question(conn, uid, 2, "new", [])
+    # With no chapter named, only open chapters are served.
+    assert {game.next_question(conn, uid, None, "new", [])["chapter_id"] for _ in range(30)} == {1}
+    conn.execute("UPDATE chapters SET locked=0 WHERE id=2")
+    assert game.next_question(conn, uid, 2, "new", [])["chapter_id"] == 2
+

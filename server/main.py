@@ -175,6 +175,17 @@ def question_next(data: dict = Body(...), user=Depends(student), conn=Depends(ge
     return {"question": question}
 
 
+@app.post("/api/question/shown")
+def question_shown(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    """A timed question fetched ahead of time starts its clock when it reaches the screen."""
+    try:
+        question_id = int(data.get("question_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"الطلب غير صحيح: question_id لازم يكون رقمًا، والمرسل: {data.get('question_id')!r}.")
+    game.serve_timed(conn, user["id"], question_id)
+    return {"ok": True}
+
+
 def _topics(data: dict) -> list:
     value = data.get("topics") or []
     if not isinstance(value, list):
@@ -300,6 +311,15 @@ def board_hall(_user=Depends(current_user), conn=Depends(get_conn)):
 @app.get("/api/teacher/overview")
 def teacher_overview(_user=Depends(teacher), conn=Depends(get_conn)):
     return boards.teacher_overview(conn)
+
+
+@app.post("/api/teacher/chapters/{chapter_id}")
+def teacher_chapter_lock(chapter_id: int, data: dict = Body(...), _user=Depends(teacher), conn=Depends(get_conn)):
+    """Close or open a chapter for students. Its questions and everyone's progress stay as they are."""
+    done = conn.execute("UPDATE chapters SET locked=? WHERE id=?", (1 if data.get("locked") else 0, chapter_id))
+    if done.rowcount == 0:
+        raise HTTPException(404, f"الباب رقم {chapter_id} غير موجود.")
+    return {"ok": True, "locked": bool(data.get("locked"))}
 
 
 @app.get("/api/teacher/hardest")
