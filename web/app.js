@@ -119,12 +119,12 @@ async function api(path, body) {
 }
 
 // A message stays as long as its words take to read, then fades away by itself.
-function toast(text, kind = "") {
+function toast(text, kind = "", ms = 0) {
   const el = document.createElement("div");
   el.className = "toast " + kind;
   el.textContent = text;
   $("#toasts").append(el);
-  const stay = Math.max(2600, 1200 + 380 * String(text).trim().split(/\s+/).length);
+  const stay = ms || Math.max(2600, 1200 + 380 * String(text).trim().split(/\s+/).length);
   setTimeout(() => el.classList.add("out"), stay);
   setTimeout(() => el.remove(), stay + 700);
 }
@@ -436,7 +436,7 @@ function drawPlayPicks() {
   const box = $("#play-picks");
   if (!box) return;
   const chapter = state.topicList.find((c) => c.id === state.chapterId);
-  let topics = `<p class="muted">اختار باب تظهر موضوعاته، أو دوس «ابدأ» وحل من كل الأبواب.</p>`;
+  let topics = `<p class="muted">اختار باب واحد تظهر موضوعاته، وبعدها دوس «ابدأ».</p>`;
   if (state.chapterId) {
     topics = !chapter ? `<p class="muted">جارٍ تحميل الموضوعات…</p>` : chapter.topics.map((t) => {
       const key = topicKey(chapter.id, t.lesson);
@@ -880,9 +880,10 @@ const ACTIONS = {
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
   shareTitle: (el) => shareTitle(el).catch(fail),
   shareSend: () => shareSend().catch(fail),
-  openStart: () => { unlockSound(); sfx("ignite", 0.4); state.startOpen = true; drawStart(); },
-  startPractice: () => { unlockSound(); launch(() => startPlay("new")); },
-  startTimed: () => { unlockSound(); gridStart(() => launch(() => startPlay("new", null, true))); },
+  // Solving is one chapter at a time: no start before a chapter is picked.
+  openStart: () => { if (!state.chapterId) return toast("اختار باب الأول، وبعدها دوس «ابدأ».", "bad"); unlockSound(); sfx("ignite", 0.4); state.startOpen = true; drawStart(); },
+  startPractice: () => { if (!state.chapterId) return; unlockSound(); launch(() => startPlay("new")); },
+  startTimed: () => { if (!state.chapterId) return; unlockSound(); gridStart(() => launch(() => startPlay("new", null, true))); },
   holdAuto,
   startMistakes: () => {
     const { picked } = mistakeScope();
@@ -931,7 +932,8 @@ const ACTIONS = {
     drawPractice();
   },
   // One chapter at a time: picking another one drops the first and its topics.
-  pickChapter: (el) => { const id = Number(el.dataset.v); state.chapterId = state.chapterId === id ? 0 : id; state.topics.clear(); drawPlayPicks(); },
+  pickChapter: (el) => { const id = Number(el.dataset.v); state.chapterId = state.chapterId === id ? 0 : id; state.topics.clear(); drawPlayPicks();
+    if (!state.chapterId && state.startOpen) { state.startOpen = false; drawStart(); } },
   toggleTopic: (el) => { const k = el.dataset.v; if (!state.topics.delete(k)) state.topics.add(k); drawPlayPicks(); },
   toggleNumbers: () => { state.showNumbers = !state.showNumbers; viewHome().catch(fail); },
   toggleMChapter: (el) => { const id = Number(el.dataset.v); if (!state.mChapters.delete(id)) { state.mChapters.add(id); for (const m of state.mList) if (m.chapter_id === id) state.mOff.delete(topicKey(m.chapter_id, m.lesson)); }
@@ -1002,7 +1004,7 @@ const ACTIONS = {
   // What the gear sign is for; one message at a time however often it is pressed.
   gearInfo: () => {
     if ($("#toasts .gear-note")) return;
-    toast("ده الغيار: بيعلى كل ما تجاوب صح ورا بعض لحد الغيار الرابع، وبيرجع للأول مع أول غلطة. للحماس بس، مش بيغيّر نقطك.", "dark gear-note");
+    toast("ده الغيار: بيعلى كل ما تجاوب صح ورا بعض لحد الغيار الرابع، وبيرجع للأول مع أول غلطة. للحماس بس، مش بيغيّر نقطك.", "dark gear-note", 3000);   // short on purpose: a second press shows it again
   },
   closeReport: async (el) => {
     if (el.dataset.disable && !confirm("إيقاف السؤال هيخفيه من كل الطلاب. متأكد؟")) return;

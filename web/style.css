@@ -385,3 +385,17 @@ body[data-scene=""][data-ch="4"] #scene::before { background-image: url(/static/
 /* Messages fade out by themselves; the gear sign is a button that explains itself. */
 .toast { transition: opacity .7s ease, transform .7s ease; } .toast.out { opacity: 0; transform: translateY(6px); }
 button.gear { cursor: pointer; flex: none; } button.gear:active svg { transform: scale(.94); }
+
+/* The four tabs sit at the end of the page: they come into view after scrolling down and cover nothing on the way. */
+body { padding-bottom: 0; }
+#app { min-height: calc(100vh - 150px); min-height: calc(100dvh - 150px); }
+#nav { position: static; }
+/* The strip over the question shows the whole chapter photo at one end, over a soft wash of the same photo, so no picture is cut to a sliver. */
+.q-card.ch1 { --photo: url(/static/img/ch1.jpg); } .q-card.ch2 { --photo: url(/static/img/ch2.jpg); }
+.q-card.ch3 { --photo: url(/static/img/ch3.jpg); } .q-card.ch4 { --photo: url(/static/img/ch4.jpg); }
+.q-card .q-banner { height: 54px; background: var(--deep); overflow: hidden; }
+.q-card .q-banner::before { inset: -12px; background: linear-gradient(90deg, rgba(11,16,38,.35), rgba(11,16,38,.8)), var(--photo) center / cover no-repeat; filter: blur(9px); }
+.q-card .q-banner::after { content: ""; position: absolute; inset: 0; background: var(--photo) left center / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, #000 70px, transparent 118px); mask-image: linear-gradient(90deg, #000 70px, transparent 118px); }
+.q-card .q-banner .ic { z-index: 1; top: 13px; }
+@media (orientation: landscape) and (max-height: 520px) { .q-card .q-banner { height: 34px; } .q-card .q-banner .ic { top: 5px; } }
