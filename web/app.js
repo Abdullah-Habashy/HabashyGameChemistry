@@ -7,18 +7,47 @@ const state = { me: null, view: "play", chapterId: 0, board: "d", teacherTab: "o
 
 // ---------------------------------------------------------------- helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-// Formulas and numbers are written left to right inside Arabic text.
-const SUP = "\\u2070\\u00b9\\u00b2\\u00b3\\u2074-\\u207b", SUB = "\\u2080-\\u208b\\u2099";
-const LTR = new RegExp(
-  `[A-Za-z0-9${SUP}${SUB}\\[(+\\-\\u2212][A-Za-z0-9${SUP}${SUB}+\\-\\u2212=\\u2192\\u21cc()\\[\\]\\u00b0\\u00d7\\u00f7/\\u00b7.,:\\u221a ]*[A-Za-z0-9${SUP}${SUB}\\])\\u00b0]|[A-Za-z0-9]`, "g");
+// Formulas, numbers and units are written left to right inside Arabic text. A run is a stretch of Latin letters, digits,
+// small raised or lowered characters and the signs between them. Its edges are then cleaned, so that nothing that belongs
+// to the Arabic sentence is pulled into it: a bracket whose partner is outside the run, a comma, a dash after a number.
+const STRONG = /[A-Za-z0-9\u00b2\u00b3\u00b9\u2070-\u209c\u0370-\u03ff%\u00b0\u00bd\u02e3]/;
+const RUN = /[A-Za-z0-9\u00b2\u00b3\u00b9\u2070-\u209c\u0370-\u03ff%\u00b0\u00bd\u02e3+\-\u2212\u2013=\u2192\u21cc()\[\]\u00d7\u00f7\/\u00b7.,:\u221a<>\u2248\u2261^_ ]+/g;
+const count = (str, ch) => str.split(ch).length - 1;
+function ltrRuns(text) {
+  const runs = [];
+  const add = (s, e) => {
+    for (let moved = true; moved && s < e;) {
+      moved = false;
+      const run = text.slice(s, e), first = run[0], last = run[run.length - 1];
+      const open = count(run, "(") - count(run, ")"), openSq = count(run, "[") - count(run, "]");
+      if (last === ")" ? open < 0 : last === "]" ? openSq < 0 : !STRONG.test(last)) { e--; moved = true; continue; }
+      const keep = STRONG.test(first) || first === "\u221a" || (first === "(" && open <= 0) || (first === "[" && openSq <= 0)
+        || ("+-\u2212".includes(first) && STRONG.test(run[1] || ""));
+      if (!keep) { s++; moved = true; }
+    }
+    if (s >= e) return;
+    // A bracket left without its partner in the middle splits the run there, and stays with the Arabic sentence.
+    const stack = [];
+    let lone = -1;
+    for (let i = s; i < e && lone < 0; i++) {
+      if ("([".includes(text[i])) stack.push(i);
+      else if (")]".includes(text[i]) && stack.pop() === undefined) lone = i;
+    }
+    if (lone < 0 && stack.length) lone = stack[0];
+    if (lone < 0) runs.push([s, e]); else { add(s, lone); add(lone + 1, e); }
+  };
+  for (const m of text.matchAll(RUN)) add(m.index, m.index + m[0].length);
+  return runs;
+}
 function fmt(text) {
   text = String(text ?? "");
   let out = "", last = 0;
-  for (const m of text.matchAll(LTR)) {
-    out += esc(text.slice(last, m.index)) + `<bdi dir="ltr">${esc(m[0])}</bdi>`;
-    last = m.index + m[0].length;
+  for (const [s, e] of ltrRuns(text)) {
+    out += esc(text.slice(last, s)) + `<bdi dir="ltr">${esc(text.slice(s, e))}</bdi>`;
+    last = e;
   }
-  return out + esc(text.slice(last));
+  // "A → نواتج": an arrow that leaves a formula for an Arabic word follows the reading direction.
+  return (out + esc(text.slice(last))).replace(/(<\/bdi>\s*)\u2192(\s*[\u0600-\u06ff])/g, "$1\u2190$2");
 }
 
 // Small line/bar chart drawn from a question's graph data (coordinates are on a 0-10 grid).
@@ -89,12 +118,15 @@ async function api(path, body) {
   return data;
 }
 
+// A message stays as long as its words take to read, then fades away by itself.
 function toast(text, kind = "") {
   const el = document.createElement("div");
   el.className = "toast " + kind;
   el.textContent = text;
   $("#toasts").append(el);
-  setTimeout(() => el.remove(), 4200);
+  const stay = Math.max(2600, 1200 + 380 * String(text).trim().split(/\s+/).length);
+  setTimeout(() => el.classList.add("out"), stay);
+  setTimeout(() => el.remove(), stay + 700);
 }
 const fail = (e) => toast(e.message, "bad");
 
@@ -501,17 +533,14 @@ function launch(go) {
 const gearOf = (combo) => 1 + [3, 6, 10].filter((n) => combo >= n).length;
 // The gear stick seen from above: an H gate with four ends, the knob sits on the current gear (1 top left, 2 under it, 3 top right, 4 under it).
 function gearStick(g) {
-  const at = (n) => [n < 3 ? 17 : 43, n % 2 ? 12 : 36], [x, y] = at(g);
-  return `<span class="gear" role="img" aria-label="الغيار ${num(g)}" title="الغيار بيعلى مع الصح ورا بعض"><svg viewBox="0 0 60 48" aria-hidden="true">
-    <defs><linearGradient id="gate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4480"/><stop offset=".5" stop-color="#171d44"/><stop offset="1" stop-color="#2b3470"/></linearGradient>
-    <radialGradient id="knob" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fbffe6"/><stop offset=".35" stop-color="#c6ff3d"/><stop offset="1" stop-color="#5d8a00"/></radialGradient></defs>
-    <rect x="1" y="1" width="58" height="46" rx="9" fill="url(#gate)" stroke="#4a57a0"/>
-    <path d="M17 12v24M43 12v24M17 24h26" fill="none" stroke="#04060f" stroke-width="6" stroke-linecap="round"/>
-    <path d="M17 12v24M43 12v24M17 24h26" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="1" stroke-linecap="round"/>
-    ${[1, 2, 3, 4].filter((n) => n !== g).map((n) => `<circle cx="${at(n)[0]}" cy="${at(n)[1]}" r="1.6" fill="#6672a8"/>`).join("")}
-    <ellipse cx="${x + 1.5}" cy="${y + 2.5}" rx="8.5" ry="8" fill="rgba(0,0,0,.55)"/>
-    <circle class="knob" cx="${x}" cy="${y}" r="8.2" fill="url(#knob)" stroke="#2c4200" stroke-width=".8"/>
-    <text x="${x}" y="${y + 3.6}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b1026">${num(g)}</text></svg></span>`;
+  const at = (n) => [n < 3 ? 16 : 44, n % 2 ? 12 : 36], [x, y] = at(g);
+  return `<button class="gear" data-action="gearInfo" aria-label="الغيار ${num(g)} من ${num(4)}: دوس عشان تعرف فايدته"><svg viewBox="0 0 60 48" aria-hidden="true">
+    <defs><radialGradient id="knob" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fbffe6"/><stop offset=".35" stop-color="#c6ff3d"/><stop offset="1" stop-color="#5d8a00"/></radialGradient></defs>
+    <rect x="1" y="1" width="58" height="46" rx="9" fill="#070b1d" stroke="#4a57a0"/>
+    <path d="M16 12v24M44 12v24M16 24h28" fill="none" stroke="#dfe5ff" stroke-width="3.4" stroke-linecap="round"/>
+    ${[1, 2, 3, 4].filter((n) => n !== g).map((n) => `<circle cx="${at(n)[0]}" cy="${at(n)[1]}" r="4.2" fill="#070b1d" stroke="#dfe5ff" stroke-width="1.6"/>`).join("")}
+    <circle class="knob" cx="${x}" cy="${y}" r="9.6" fill="url(#knob)" stroke="#070b1d" stroke-width="1.4"/>
+    <text x="${x}" y="${y + 4.2}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0b1026">${num(g)}</text></svg></button>`;
 }
 const LAP = 10;
 function holdAuto() {
@@ -947,6 +976,11 @@ const ACTIONS = {
   },
   closeFeedback: async (el) => {
     try { await api(`/api/teacher/feedback/${el.dataset.id}`, {}); await viewTeacher(); } catch (e) { fail(e); }
+  },
+  // What the gear sign is for; one message at a time however often it is pressed.
+  gearInfo: () => {
+    if ($("#toasts .gear-note")) return;
+    toast("ده الغيار: بيعلى كل ما تجاوب صح ورا بعض لحد الغيار الرابع، وبيرجع للأول مع أول غلطة. للحماس بس، مش بيغيّر نقطك.", "dark gear-note");
   },
   closeReport: async (el) => {
     if (el.dataset.disable && !confirm("إيقاف السؤال هيخفيه من كل الطلاب. متأكد؟")) return;

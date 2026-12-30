@@ -382,3 +382,6 @@ body[data-scene=""][data-ch="4"] #scene::before { background-image: url(/static/
   #app > .row { gap: 6px; } #app > .row > .grow.muted { font-size: 12.5px; line-height: 1.35; }
   .gear svg { width: 44px; height: 36px; } .q-timer { padding: 5px 7px; gap: 3px; } #app > .row > .btn.small { padding-inline: 10px; }
 }
+/* Messages fade out by themselves; the gear sign is a button that explains itself. */
+.toast { transition: opacity .7s ease, transform .7s ease; } .toast.out { opacity: 0; transform: translateY(6px); }
+button.gear { cursor: pointer; flex: none; } button.gear:active svg { transform: scale(.94); }
