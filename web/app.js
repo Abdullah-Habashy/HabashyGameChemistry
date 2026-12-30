@@ -197,7 +197,7 @@ function celebrateCar(days) {
   return true;
 }
 
-function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="box">${html}</div>`; m.hidden = false; }
+function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="box">${html}</div>`; m.hidden = false; syncHistory(); }
 function closeModal() { $("#modal").hidden = true; $("#modal").innerHTML = ""; }
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 
@@ -274,12 +274,34 @@ function drawShell() {
   bell.textContent = state.me.unread;
 }
 
+// The phone's back button takes one step back inside the app before it leaves the site:
+// it closes the open box, then leaves the question, then returns to the first page.
+// Every step forward adds a history entry numbered n; `hist` is the entry we stand on.
+let hist = (history.state && history.state.n) || 0;
+const rootView = () => (state.me.role === "teacher" ? "teacher" : "play");
+function backDepth() {
+  if (!state.me) return 0;
+  return ($("#modal").hidden ? 0 : 1) + (state.play ? 1 : 0) + (state.view !== rootView() ? 1 : 0);
+}
+function syncHistory() { while (hist < backDepth()) history.pushState({ n: ++hist }, ""); }
+window.addEventListener("popstate", (e) => {
+  const n = (e.state && e.state.n) || 0;
+  if (n > hist) { hist = n; return; }   // the forward button: nothing to redo
+  hist = n;
+  if (!backDepth()) return history.go(-(n + 1));   // nothing left to step back from: leave the site
+  if (!$("#modal").hidden) closeModal();
+  else if (state.play) go(state.play.source === "mistakes" ? "mistakes" : "play");
+  else go(rootView());
+  syncHistory();
+});
+
 async function refreshMe() { state.me = await api("/api/me"); }
 
 async function go(view) {
   stopPlayTimers();
   state.play = null;
   state.view = view;
+  syncHistory();
   window.scrollTo(0, 0);
   try {
     if (view !== "play-run") await refreshMe();
@@ -1002,6 +1024,7 @@ function startPlay(source, saved = null, timed = false) {
   state.play = { source, chapterId, topics, total, base, timed, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null,
     busy: false, expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [], bestMs: (saved && saved.bestMs) || 0, fastNow: false, lapBase: (saved && saved.lapBase) || 0 };
   state.view = source === "mistakes" ? "mistakes" : "play";
+  syncHistory();
   drawShell(); window.scrollTo(0, 0);
   loadQuestion().catch(fail);
 }
