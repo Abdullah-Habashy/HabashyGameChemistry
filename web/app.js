@@ -200,8 +200,14 @@ const ICONS = {
   track3: '<path d="M4 8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3h-3l-2 3h5a2 2 0 0 1 0 4H7a3 3 0 0 1-3-3z"/><path d="M12 3.5v3"/>',
   track4: '<path d="M4 18L9 5a2 2 0 0 1 3.6-.3L20 16a2 2 0 0 1-1.7 3H5.5A1.5 1.5 0 0 1 4 18z"/><path d="M12 17.5v3"/>',
   clipboard: '<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 11h6"/><path d="M9 15h4"/>',
+// Each chapter has its own sign and colour: a periodic-table cell, a titration, the two-way arrows, a battery.
+  chem1: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7.5 17.5v-9h4.3"/><path d="M7.5 13h3.4"/><path d="M13 14.9h4.4a2.25 2.25 0 1 0-.7 1.8"/>',
+  chem2: '<path d="M12 2.5v6"/><path d="M10.3 5h3.4"/><path d="M12 10.3v.4"/><path d="M10.2 12.8h3.6"/><path d="M10.6 12.8v2.4l-4 5.4a.8.8 0 0 0 .65 1.3h9.5a.8.8 0 0 0 .65-1.3l-4-5.4v-2.4"/><path d="M8.5 18.6h7"/>',
+  chem3: '<path d="M4 9h15.5"/><path d="M15.5 5l4 4"/><path d="M20 15H4.5"/><path d="M8.5 19l-4-4"/>',
+  chem4: '<rect x="2.5" y="7" width="16.5" height="10" rx="2"/><path d="M21.5 10.5v3"/><path d="M11.8 9l-2.6 3.3h3.2L9.8 15.6"/>',
 };
-const chapterTrack = (id) => "track" + ((Math.max(0, state.me.chapters.findIndex((c) => c.id === id)) % 4) + 1);
+const chapterNo = (id) => (Math.max(0, state.me.chapters.findIndex((c) => c.id === id)) % 4) + 1;
+const chapterTrack = (id) => "chem" + chapterNo(id);
 const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || FLAG}</svg>`;
 const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
 const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
@@ -219,6 +225,8 @@ function drawShell() {
   $("#topbar").hidden = Boolean(state.play);
   // Each tab has its own faded photo behind it; while solving there is none, so nothing pulls the eye from the question.
   document.body.dataset.scene = state.play ? "" : state.view;
+  // Solving one chapter puts that chapter's photo and colour behind the questions.
+  document.body.dataset.ch = state.play && state.play.chapterId ? chapterNo(state.play.chapterId) : "";
   ambience(Boolean(state.play));
   const rank = $("#top-rank"), today = state.me.role === "student" && state.me.rank_today.rank;
   rank.hidden = !today;
@@ -359,14 +367,14 @@ function chosenTopics() {
   return [...state.topics].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
 }
 // Every choice in the app is the same control: a dim button that lights up when picked.
-const pick = (action, value, label, on, more = "") =>
-  `<button class="pick ${on ? "on" : ""}" data-action="${action}" data-v="${esc(value)}" aria-pressed="${Boolean(on)}" ${more}>${label}</button>`;
+const pick = (action, value, label, on, more = "", cls = "") =>
+  `<button class="pick ${cls} ${on ? "on" : ""}" data-action="${action}" data-v="${esc(value)}" aria-pressed="${Boolean(on)}" ${more}>${label}</button>`;
 // "أولًا: ..." keeps only what follows the ordinal, so the button stays short.
 const shortLesson = (lesson) => { const cut = lesson.indexOf(": "); return cut > 0 && cut < 14 ? lesson.slice(cut + 2) : lesson; };
-function chapterPick(action, c, on, more = "") {
+function chapterPick(action, c, on, more = "", photo = false) {
   const cut = c.name.indexOf(": ");
   const label = cut > 0 ? `<b>${esc(c.name.slice(0, cut))}</b><small>${esc(c.name.slice(cut + 2))}</small>` : `<b>${esc(c.name)}</b>`;
-  return pick(action, c.id, ic(chapterTrack(c.id)) + label, on, more);
+  return pick(action, c.id, ic(chapterTrack(c.id)) + label, on, more, `ch ch${chapterNo(c.id)}${photo ? " photo" : ""}`);
 }
 
 function drawPlayPicks() {
@@ -380,7 +388,7 @@ function drawPlayPicks() {
       return pick("toggleTopic", key, esc(shortLesson(t.lesson)), state.topics.has(key), `title="${esc(t.lesson)}"`);
     }).join("");
   }
-  box.innerHTML = `<div class="picks four">${state.me.chapters.map((c) => chapterPick("pickChapter", c, c.id === state.chapterId)).join("")}</div>
+  box.innerHTML = `<div class="picks chapters">${state.me.chapters.map((c) => chapterPick("pickChapter", c, c.id === state.chapterId, "", true)).join("")}</div>
     <div class="picks topics-area">${topics}</div>`;
 }
 // One Start button; tapping it asks how: plain, or against the clock for a bigger score.

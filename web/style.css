@@ -320,3 +320,23 @@ body:not([data-scene=""]) #toasts { top: auto; bottom: 92px; }
 
 .btn.skip { margin-top: 12px; }
 .skip-note { text-align: center; margin-top: 6px; }
+
+/* Chapters: a sign, a colour and a photo each. */
+.ch1, body[data-ch="1"] { --ch: #ff9d5c; } .ch2, body[data-ch="2"] { --ch: #b58cff; }
+.ch3, body[data-ch="3"] { --ch: #3de8ff; } .ch4, body[data-ch="4"] { --ch: #ffe14a; }
+.pick.ch > .ic { color: var(--ch); }
+.pick.ch.on { background: color-mix(in srgb, var(--ch) 14%, transparent); border-color: var(--ch); color: var(--ch); box-shadow: 0 0 14px color-mix(in srgb, var(--ch) 50%, transparent); }
+.picks.chapters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pick.photo { position: relative; isolation: isolate; overflow: hidden; min-height: 96px; padding: 10px 12px; text-align: start; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; background: var(--deep) center / cover no-repeat; }
+.pick.photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(11,16,38,.1), rgba(11,16,38,.9) 80%); }
+.pick.photo.ch1 { background-image: url(/static/img/ch1.jpg); } .pick.photo.ch2 { background-image: url(/static/img/ch2.jpg); }
+.pick.photo.ch3 { background-image: url(/static/img/ch3.jpg); } .pick.photo.ch4 { background-image: url(/static/img/ch4.jpg); }
+.pick.photo > .ic { position: absolute; top: 8px; inset-inline-start: 10px; margin: 0; filter: drop-shadow(0 0 6px rgba(0,0,0,.8)); }
+.pick.photo b { font-size: 13px; color: var(--ch); } .pick.photo small { font-size: 15px; font-weight: 700; color: #fff; }
+.pick.photo.on { background-color: var(--deep); color: #fff; box-shadow: 0 0 0 1.5px var(--ch), 0 0 18px color-mix(in srgb, var(--ch) 60%, transparent); }
+body[data-scene=""][data-ch="1"] #scene::before { background-image: url(/static/img/ch1.jpg); opacity: .32; }
+body[data-scene=""][data-ch="2"] #scene::before { background-image: url(/static/img/ch2.jpg); opacity: .32; }
+body[data-scene=""][data-ch="3"] #scene::before { background-image: url(/static/img/ch3.jpg); opacity: .32; }
+body[data-scene=""][data-ch="4"] #scene::before { background-image: url(/static/img/ch4.jpg); opacity: .32; }
+/* A finish-flag strip under the main headings. */
+.card > h2, .page-head { padding-bottom: 14px; background: repeating-conic-gradient(rgba(255,255,255,.6) 0% 25%, transparent 0% 50%) 0 100% / 8px 8px repeat-x; }
