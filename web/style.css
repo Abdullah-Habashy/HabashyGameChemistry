@@ -98,20 +98,20 @@ body[data-scene="home"] #scene::before { background-image: url(/static/img/track
 .signal i.r.on { background: #ff3b4e; box-shadow: 0 0 34px #ff3b4e; } .signal i.y.on { background: #ffd23a; box-shadow: 0 0 34px #ffd23a; } .signal i.g.on { background: #3dff8a; box-shadow: 0 0 40px #3dff8a; }
 /* Taking off: the camera dives into the track (the whole scene layer zooms, so the slow drift inside it is never interrupted),
    the menu flies past, a short flash covers the cut, then the track settles and the question lands. */
-body.launching #scene { animation: dive .3s cubic-bezier(.55,0,.85,.35) forwards; }
+body.launching #scene { animation: dive .62s cubic-bezier(.5,0,.8,.3) forwards; }
 body.launching #scene::before { opacity: .95; filter: blur(0); transition: opacity .2s, filter .2s; }
-body.launching #app { animation: rush .26s cubic-bezier(.55,0,.85,.35) forwards; }
+body.launching #app { animation: rush .58s cubic-bezier(.5,0,.8,.3) forwards; }
 body.launching #nav, body.launching header { opacity: 0; transition: opacity .18s; }
 #nav, header { transition: opacity .3s; }
 body.launching::after, body.landing::after { content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none; background: radial-gradient(circle at 50% 55%, rgba(238,242,255,.9), rgba(61,232,255,.35) 45%, transparent 75%); }
-body.launching::after { animation: flash-in .3s ease-in forwards; } body.landing::after { animation: flash-out .32s ease-out forwards; }
+body.launching::after { animation: flash-in .62s ease-in forwards; } body.landing::after { animation: flash-out .32s ease-out forwards; }
 body.landing #scene { animation: settle .5s cubic-bezier(.16,.84,.3,1); }
 #app.arrive { animation: arrive .42s cubic-bezier(.16,.84,.3,1); }
-@keyframes dive { to { transform: scale(2.3); } }
-@keyframes settle { from { transform: scale(1.35); } }
-@keyframes rush { to { transform: scale(1.5); opacity: 0; } }
-@keyframes arrive { from { transform: scale(.86); opacity: 0; } }
-@keyframes flash-in { from { opacity: 0; } 55% { opacity: 0; } to { opacity: .55; } }
+@keyframes dive { to { transform: scale(3.2); } }
+@keyframes settle { from { transform: scale(1.6); } }
+@keyframes rush { 60% { opacity: 1; } to { transform: scale(2.6); opacity: 0; } }
+@keyframes arrive { from { transform: scale(.7); opacity: 0; } }
+@keyframes flash-in { from { opacity: 0; } 70% { opacity: 0; } to { opacity: .55; } }
 @keyframes flash-out { from { opacity: .55; } to { opacity: 0; } }
 /* Gear indicator beside the question counter. */
 .gear { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 5px; background: var(--deep); border: 1px solid var(--edge); border-radius: 10px; padding: 2px 9px; }
@@ -360,4 +360,25 @@ body[data-scene=""][data-ch="4"] #scene::before { background-image: url(/static/
   .q-text { font-size: 17px; margin: 6px 0 10px; }
   body:not([data-scene=""]) #toasts { bottom: 62px; }
   #modal .box { max-height: 96vh; }
+}
+/* The question card: a thin strip of its chapter's photo on top, the chapter and topic in a quiet line under the answers. */
+.q-card { overflow: hidden; }
+.q-banner { position: relative; height: 46px; margin: -16px -16px 12px; background: var(--deep) center 40% / cover no-repeat; border-bottom: 2px solid var(--ch); box-shadow: 0 6px 18px -8px var(--ch); }
+.q-card.ch1 .q-banner { background-image: url(/static/img/ch1.jpg); } .q-card.ch2 .q-banner { background-image: url(/static/img/ch2.jpg); }
+.q-card.ch3 .q-banner { background-image: url(/static/img/ch3.jpg); } .q-card.ch4 .q-banner { background-image: url(/static/img/ch4.jpg); }
+.q-banner::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,16,38,.15), rgba(11,16,38,.75)); }
+.q-banner .ic { position: absolute; inset-inline-start: 14px; top: 9px; width: 28px; height: 28px; color: var(--ch); filter: drop-shadow(0 0 6px var(--ch)); }
+.q-where { margin: 2px 0 10px; font-size: 12.5px; color: var(--muted); }
+.feedback .soft { font-size: 12.5px; font-weight: 400; opacity: .6; }
+.toast.dark { background: #04060f; color: #fff; font-weight: 700; box-shadow: 0 0 0 1px #2b3877, 0 8px 26px rgba(0,0,0,.6); }
+.gear { background: none; border: 0; padding: 0; } .gear svg { display: block; width: 52px; height: 42px; filter: drop-shadow(0 2px 5px rgba(0,0,0,.5)); }
+.gear .knob { filter: drop-shadow(0 0 4px rgba(198,255,61,.8)); }
+@media (orientation: landscape) and (max-height: 520px) { .q-banner { height: 30px; margin-bottom: 8px; } .q-banner .ic { top: 3px; width: 24px; height: 24px; } }
+/* The Start button sits in its place at the end of the card: it does not follow the scroll, and has no block behind it. */
+.start-row { position: static; background: none; }
+/* Narrow phones: the bar above the question stays on one tidy line. */
+#app > .row > .btn.small { white-space: nowrap; flex: none; }
+@media (max-width: 400px) {
+  #app > .row { gap: 6px; } #app > .row > .grow.muted { font-size: 12.5px; line-height: 1.35; }
+  .gear svg { width: 44px; height: 36px; } .q-timer { padding: 5px 7px; gap: 3px; } #app > .row > .btn.small { padding-inline: 10px; }
 }

@@ -494,11 +494,25 @@ function launch(go) {
     document.body.classList.remove("launching");
     document.body.classList.add("landing"); app.classList.add("arrive");
     go();
-    setTimeout(() => { document.body.classList.remove("landing"); app.classList.remove("arrive"); }, 520);
-  }, 300);
+    setTimeout(() => { document.body.classList.remove("landing"); app.classList.remove("arrive"); }, 620);
+  }, 620);
 }
 // Right answers in a row shift the gears up; it changes nothing in the score.
-const gearOf = (combo) => 1 + [3, 5, 8, 12, 17].filter((n) => combo >= n).length;
+const gearOf = (combo) => 1 + [3, 6, 10].filter((n) => combo >= n).length;
+// The gear stick seen from above: an H gate with four ends, the knob sits on the current gear (1 top left, 2 under it, 3 top right, 4 under it).
+function gearStick(g) {
+  const at = (n) => [n < 3 ? 17 : 43, n % 2 ? 12 : 36], [x, y] = at(g);
+  return `<span class="gear" role="img" aria-label="الغيار ${num(g)}" title="الغيار بيعلى مع الصح ورا بعض"><svg viewBox="0 0 60 48" aria-hidden="true">
+    <defs><linearGradient id="gate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4480"/><stop offset=".5" stop-color="#171d44"/><stop offset="1" stop-color="#2b3470"/></linearGradient>
+    <radialGradient id="knob" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fbffe6"/><stop offset=".35" stop-color="#c6ff3d"/><stop offset="1" stop-color="#5d8a00"/></radialGradient></defs>
+    <rect x="1" y="1" width="58" height="46" rx="9" fill="url(#gate)" stroke="#4a57a0"/>
+    <path d="M17 12v24M43 12v24M17 24h26" fill="none" stroke="#04060f" stroke-width="6" stroke-linecap="round"/>
+    <path d="M17 12v24M43 12v24M17 24h26" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="1" stroke-linecap="round"/>
+    ${[1, 2, 3, 4].filter((n) => n !== g).map((n) => `<circle cx="${at(n)[0]}" cy="${at(n)[1]}" r="1.6" fill="#6672a8"/>`).join("")}
+    <ellipse cx="${x + 1.5}" cy="${y + 2.5}" rx="8.5" ry="8" fill="rgba(0,0,0,.55)"/>
+    <circle class="knob" cx="${x}" cy="${y}" r="8.2" fill="url(#knob)" stroke="#2c4200" stroke-width=".8"/>
+    <text x="${x}" y="${y + 3.6}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b1026">${num(g)}</text></svg></span>`;
+}
 const LAP = 10;
 function holdAuto() {
   const p = state.play;
@@ -512,7 +526,7 @@ function drawPractice() {
   const back = p.source === "mistakes" ? "mistakes" : "play";
   const header = `<div class="row" style="margin-bottom:10px"><button class="btn small ghost" data-go="${back}">→ رجوع</button>
     <span class="grow muted">اتحل ${num(p.done)} · صح ${num(p.right)}${p.combo > 1 ? ` · <span class="combo">${ic("piston", "sm")}${num(p.combo)} متتالية</span>` : ""}</span>
-    <span class="gear" title="الغيار بيعلى مع الصح ورا بعض"><small>غيار</small><b>${num(gearOf(p.combo))}</b></span>
+    ${gearStick(gearOf(p.combo))}
     ${p.timed && q && !p.result && !p.expired ? `<span class="q-timer" id="q-timer" title="الوقت الباقي للسؤال">${lightsBody(Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)))}</span>` : ""}</div>`;
   // How much of the chosen questions is finished, drawn as a line and not as text.
   const finished = Math.min(p.total, p.base + p.done);
@@ -554,12 +568,12 @@ function drawPractice() {
       <p class="muted" style="margin-top:8px">${r.today_answers >= r.daily_goal ? `اللي تم النهاردة: ${num(r.today_answers)} سؤال ✅ خلصت أسئلة اليوم`
         : `اللي تم النهاردة: ${num(r.today_answers)} من ${num(r.daily_goal)} أسئلة`}</p>`;
   } else if (p.expired) {
-    feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. السؤال ده ما اتحسبش، وهيرجعلك تاني.</span></p></div>
+    feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. <small class="soft">السؤال ده ما اتحسبش، وهيرجعلك تاني.</small></span></p></div>
       <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <span class="up">▲</span></button></div>`;
   }
-  app.innerHTML = header + `<div class="card">
-    <span class="chip">${esc(q.chapter || "")}</span> ${q.lesson ? `<span class="chip gold">${esc(q.lesson)}</span>` : ""}
-    <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}<div class="opts">${options}</div>${feedback}
+  app.innerHTML = header + `<div class="card q-card ch${chapterNo(q.chapter_id)}"><div class="q-banner" aria-hidden="true">${ic("chem" + chapterNo(q.chapter_id))}</div>
+    <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}<div class="opts">${options}</div>
+    <p class="q-where">${esc(q.chapter || "")}${q.lesson ? ` · ${esc(q.lesson)}` : ""}</p>${feedback}
     <div class="row q-foot"><button class="link faint" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ</button>
       <span class="grow"></span><button class="pause-btn" data-action="pause">⏸ توقف مؤقتًا</button></div></div>` + sectors + bar;
 }
@@ -842,7 +856,7 @@ const ACTIONS = {
       p.fastNow = Boolean(p.timed && r.correct && (!p.bestMs || took < p.bestMs));
       if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
       p.log.push(p.fastNow ? "fast" : r.correct ? "ok" : "no");
-      if (r.correct) playChime(r.combo); else if (p.chosen !== -1) sfx("horn", 0.07);
+      if (r.correct) playChime(r.combo); else if (p.chosen !== -1) sfx("honk", 0.07);
       if (gearOf(r.combo) > gearOf(before)) sfx("shift", 0.35);
       if (p.log.length % LAP === 0) {
         const lap = p.log.slice(-LAP).filter((x) => x === "ok" || x === "fast").length;
@@ -879,7 +893,7 @@ const ACTIONS = {
     <button class="link" data-action="closeModal">إلغاء</button>`); },
   setPause: (el) => {
     const p = state.play, why = el.dataset.v;
-    if (why === "mirrors") { closeModal(); toast("انجز يا خفيف"); return; }   // a joke choice: no pause, back to the question
+    if (why === "mirrors") { closeModal(); toast("انجز يا خفيف", "dark"); return; }   // a joke choice: no pause, back to the question
     // "Tomorrow" comes due at the start of the next day; the other two have no set time.
     const next = new Date(); next.setHours(24, 0, 0, 0);
     if (!p) return closeModal();
