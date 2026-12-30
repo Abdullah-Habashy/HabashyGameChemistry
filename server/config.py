@@ -14,6 +14,10 @@ TIMEZONE = os.environ.get("HG_TIMEZONE", "Africa/Cairo")
 
 # Answers a student must submit in one day for the day to count in the streak.
 DAILY_GOAL = int(os.environ.get("HG_DAILY_GOAL", "10"))
+# Different days a student opens the app before being asked once how they find it.
+EXPERIENCE_VISITS = int(os.environ.get("HG_EXPERIENCE_VISITS", "3"))
+# Messages one student may send the teacher within 24 hours.
+FEEDBACK_PER_DAY = int(os.environ.get("HG_FEEDBACK_PER_DAY", "5"))
 # First attempts needed before a student appears on the accuracy board.
 ACCURACY_MIN = int(os.environ.get("HG_ACCURACY_MIN", "20"))
 # Correct answers in a chapter needed before a student can hold its title.

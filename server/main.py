@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import auth, boards, config, db, game
-from .timeutil import now_ts
+from .timeutil import day_key, now_ts, today
 
 COOKIE = "hg_session"
 
@@ -99,7 +99,15 @@ def logout(response: Response, conn=Depends(get_conn), token: str | None = Cooki
 
 @app.get("/api/me")
 def me(user=Depends(current_user), conn=Depends(get_conn)):
-    return boards.profile(conn, user)
+    conn.execute("INSERT OR IGNORE INTO visits(user_id, day) VALUES(?,?)", (user["id"], day_key(today())))
+    profile = boards.profile(conn, user)
+    # Asked once, after the app has been opened on enough different days.
+    profile["ask_experience"] = (
+        user["role"] != "teacher"
+        and conn.execute("SELECT COUNT(*) FROM visits WHERE user_id=?", (user["id"],)).fetchone()[0] >= config.EXPERIENCE_VISITS
+        and conn.execute("SELECT 1 FROM feedback WHERE user_id=? AND kind='rating'", (user["id"],)).fetchone() is None
+    )
+    return profile
 
 
 @app.get("/api/notifications")
@@ -190,6 +198,37 @@ def report(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)
     return {"ok": True}
 
 
+FEEDBACK_KINDS = ("suggest", "problem", "complaint")
+
+
+@app.post("/api/feedback")
+def feedback(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    kind = data.get("kind")
+    text = str(data.get("text") or "").strip()[:500]
+    if kind == "rating":
+        rating = data.get("rating")
+        if rating is not None and rating not in (1, 2, 3, 4, 5):
+            raise HTTPException(400, "التقييم لازم يكون رقمًا من 1 إلى 5.")
+        if conn.execute("SELECT 1 FROM feedback WHERE user_id=? AND kind='rating'", (user["id"],)).fetchone() is None:
+            # Only a rating that comes with words needs the teacher to read it.
+            conn.execute(
+                "INSERT INTO feedback(user_id, kind, rating, text, ts, status) VALUES(?,?,?,?,?,?)",
+                (user["id"], "rating", rating, text if rating else "", now_ts(), "open" if rating and text else "closed"),
+            )
+        return {"ok": True}
+    if kind not in FEEDBACK_KINDS:
+        raise HTTPException(400, f"نوع الرسالة غير معروف: {kind}. المتاح: {', '.join(FEEDBACK_KINDS)}, rating.")
+    if len(text) < 5:
+        raise HTTPException(400, "اكتب رسالتك (5 حروف على الأقل) عشان المدرس يفهم المطلوب.")
+    recent = conn.execute(
+        "SELECT COUNT(*) FROM feedback WHERE user_id=? AND kind != 'rating' AND ts > ?", (user["id"], now_ts() - 86400)
+    ).fetchone()[0]
+    if recent >= config.FEEDBACK_PER_DAY:
+        raise HTTPException(400, f"بعت {config.FEEDBACK_PER_DAY} رسائل في آخر 24 ساعة وده الحد الأقصى. ابعت الباقي بكره.")
+    conn.execute("INSERT INTO feedback(user_id, kind, text, ts) VALUES(?,?,?,?)", (user["id"], kind, text, now_ts()))
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- boards
 
 @app.get("/api/board/period/{ptype}")
@@ -246,6 +285,18 @@ def teacher_report_close(report_id: int, data: dict = Body(...), _user=Depends(t
         conn.execute("UPDATE reports SET status='closed' WHERE question_id=?", (row["question_id"],))
     else:
         conn.execute("UPDATE reports SET status='closed' WHERE id=?", (report_id,))
+    return {"ok": True}
+
+
+@app.get("/api/teacher/feedback")
+def teacher_feedback(_user=Depends(teacher), conn=Depends(get_conn)):
+    return boards.teacher_feedback(conn)
+
+
+@app.post("/api/teacher/feedback/{feedback_id}")
+def teacher_feedback_close(feedback_id: int, _user=Depends(teacher), conn=Depends(get_conn)):
+    if conn.execute("UPDATE feedback SET status='closed' WHERE id=?", (feedback_id,)).rowcount == 0:
+        raise HTTPException(404, f"الرسالة رقم {feedback_id} غير موجودة.")
     return {"ok": True}
 
 

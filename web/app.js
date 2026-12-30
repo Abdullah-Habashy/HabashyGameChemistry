@@ -357,7 +357,8 @@ async function viewHome() {
       <div class="garage">${CARS.map(([days, name, img]) => { const got = owned.has("streak" + days);
         return `<div class="car ${got ? "" : "locked"}"><img src="/static/img/${img}.jpg" alt="" loading="lazy"><b>${name}</b><small>${got ? "معاك ✅ · " : "🔒 "}${num(days)} ${days > 10 ? "يوم متتالي" : "أيام متتالية"}</small></div>`; }).join("")}</div>
       <h3 style="margin-top:16px">${ic("trophy")}كؤوس الصح ورا بعض</h3>
-      <div class="cups">${COMBOS.map(([n, name]) => `<div class="cup ${owned.has("combo" + n) ? "" : "locked"}">${ic("trophy", "lg")}<b>${name}</b><small>${owned.has("combo" + n) ? "معاك ✅ · " : "🔒 "}${num(n)} صح ورا بعض</small></div>`).join("")}</div></div>`;
+      <div class="cups">${COMBOS.map(([n, name]) => `<div class="cup ${owned.has("combo" + n) ? "" : "locked"}">${ic("trophy", "lg")}<b>${name}</b><small>${owned.has("combo" + n) ? "معاك ✅ · " : "🔒 "}${num(n)} صح ورا بعض</small></div>`).join("")}</div></div>
+    <button class="link write-us" data-action="openFeedback">عندك اقتراح أو مشكلة؟ اكتب لنا</button>`;
 }
 
 // ---------------------------------------------------------------- choosing what to solve
@@ -418,7 +419,12 @@ async function viewPlay() {
   const paused = loadPause();
   app.innerHTML = `${paused ? pauseCard(paused) : ""}
     <div class="card"><h2>${ic("track")}اختر الحلبة</h2><div id="play-picks"></div>
-      <div class="start-row" id="start-box"></div></div>`;
+      <div class="start-row" id="start-box"></div></div>
+    ${state.me.ask_experience ? `<div class="card" id="exp-card"><h3>إيه تجربتك مع التطبيق؟</h3>
+      <div class="picks">${RATINGS.map(([v, label]) => pick("pickRating", v, label, false)).join("")}</div>
+      <div id="exp-more" hidden><textarea id="exp-text" rows="2" maxlength="500" placeholder="تحب تقول حاجة؟ (اختياري)"></textarea>
+        <button class="btn block" data-action="sendExperience">ابعت</button></div>
+      <button class="link" data-action="skipExperience">مش دلوقتي</button></div>` : ""}`;
   state.startOpen = false;
   drawPlayPicks(); drawStart();
   state.topicList = await api("/api/topics");
@@ -553,7 +559,7 @@ function drawPractice() {
   }
   app.innerHTML = header + `<div class="card">
     <span class="chip">${esc(q.chapter || "")}</span> ${q.lesson ? `<span class="chip gold">${esc(q.lesson)}</span>` : ""}
-    <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}${options}${feedback}
+    <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}<div class="opts">${options}</div>${feedback}
     <div class="row q-foot"><button class="link faint" data-action="reportQuestion" data-id="${q.id}">بلّغ عن خطأ</button>
       <span class="grow"></span><button class="pause-btn" data-action="pause">⏸ توقف مؤقتًا</button></div></div>` + sectors + bar;
 }
@@ -657,7 +663,10 @@ async function viewNotifications() {
 }
 
 // ---------------------------------------------------------------- teacher
-const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["streaks", "أبطال الالتزام"]];
+const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["feedback", "رسائل الطلبة"], ["streaks", "أبطال الالتزام"]];
+// What a student's message is about, and the five answers to "how do you find the app?".
+const FB_KINDS = [["suggest", "اقتراح"], ["problem", "مشكلة"], ["complaint", "شكوى"]];
+const RATINGS = [[5, "ممتاز"], [4, "كويس"], [3, "عادي"], [2, "ضعيف"], [1, "مش عاجبني"]];
 async function viewTeacher() {
   const t = state.teacherTab;
   let body = "";
@@ -670,7 +679,8 @@ async function viewTeacher() {
       <div class="stat"><b>${num(o.goal_today)}</b><span>خلصوا أسئلة اليوم</span></div>
       <div class="stat"><b>${num(o.questions)}</b><span>سؤال في البنك</span></div>
       <div class="stat"><b>${num(o.attempts)}</b><span>إجمالي الإجابات</span></div>
-      <div class="stat"><b>${num(o.open_reports)}</b><span>بلاغ مفتوح</span></div></div>
+      <div class="stat"><b>${num(o.open_reports)}</b><span>بلاغ مفتوح</span></div>
+      <div class="stat"><b>${num(o.open_feedback)}</b><span>رسالة من الطلبة</span></div></div>
       <div class="card"><h3>مستوى الطلاب في كل باب</h3><table><tr><th>الباب</th><th>الأسئلة</th><th>أول محاولة</th><th>نسبة الصح</th></tr>
       ${o.chapters.map((c) => `<tr><td>${esc(c.name)}</td><td>${num(c.questions)}</td><td>${num(c.attempts)}</td><td>${c.percent === null ? "—" : num(c.percent) + "٪"}</td></tr>`).join("")}</table></div>`;
   } else if (t === "hardest") {
@@ -690,6 +700,16 @@ async function viewTeacher() {
       <div class="row wrap"><button class="btn small ghost" data-action="closeReport" data-id="${r.id}">تم المراجعة — إغلاق البلاغ</button>
       <button class="btn small danger" data-action="closeReport" data-id="${r.id}" data-disable="1">إيقاف السؤال</button></div></div>`).join("")
       : `<div class="card empty">مفيش بلاغات مفتوحة.</div>`;
+  } else if (t === "feedback") {
+    const f = await api("/api/teacher/feedback");
+    const kinds = Object.fromEntries(FB_KINDS), marks = Object.fromEntries(RATINGS);
+    body = `<p class="muted">${f.ratings ? `متوسط تقييم التطبيق: <b>${num(f.average)}</b> من ${num(5)} (${num(f.ratings)} طالب قيّم).` : "لسه مفيش طالب قيّم التطبيق."}</p>` +
+      (f.rows.length ? f.rows.map((r) => `<div class="card"><div class="row wrap">
+        <span class="chip ${r.kind === "complaint" || r.kind === "problem" ? "bad" : r.kind === "rating" ? "gold" : ""}">${r.kind === "rating" ? "تقييم: " + marks[r.rating] : kinds[r.kind]}</span>
+        <span class="muted grow">${esc(r.student)}${r.phone ? ` · <bdi dir="ltr">${esc(r.phone)}</bdi>` : ""} · ${new Date(r.ts * 1000).toLocaleDateString("ar-EG")}</span></div>
+        <p>${esc(r.text)}</p>
+        <button class="btn small ghost" data-action="closeFeedback" data-id="${r.id}">تم</button></div>`).join("")
+        : `<div class="card empty">مفيش رسائل جديدة من الطلبة.</div>`);
   } else {
     const rows = await api("/api/teacher/streaks");
     body = `<p class="muted">الطلاب اللي مكمّلين ٣ أيام متتالية أو أكتر — المرشحون لجوائز الالتزام.</p><div class="card">` +
@@ -771,6 +791,15 @@ async function shareSend() {
   } else {
     toast("المتصفح ده مش بيدعم المشاركة المباشرة. اضغط «تحميل الصورة» وابعتها من المعرض.");
   }
+}
+
+function lightOne(el) {
+  for (const b of el.parentElement.querySelectorAll(".pick")) { b.classList.toggle("on", b === el); b.setAttribute("aria-pressed", b === el); }
+}
+function endExperience(thanks) {
+  state.me.ask_experience = false;
+  const card = $("#exp-card"); if (card) card.remove();
+  if (thanks) toast(thanks);
 }
 
 // ---------------------------------------------------------------- actions
@@ -881,6 +910,29 @@ const ACTIONS = {
   sendReport: async (el) => {
     try { await api("/api/report", { question_id: Number(el.dataset.id), note: $("#report-note").value, sure: el.dataset.sure !== "0" }); closeModal(); toast("شكرًا! البلاغ وصل للمدرس."); }
     catch (e) { fail(e); }
+  },
+  // One lit choice at a time, without redrawing: what the student typed stays in place.
+  pickRating: (el) => { lightOne(el); $("#exp-more").hidden = false; }, pickFbKind: (el) => lightOne(el),
+  openFeedback: () => modal(`<h3>اكتب لنا</h3><p class="muted">رسالتك بتوصل للمدرس مباشرة.</p>
+    <div class="picks three" id="fb-kinds">${FB_KINDS.map(([k, label], i) => pick("pickFbKind", k, label, i === 0)).join("")}</div>
+    <textarea id="fb-text" rows="4" maxlength="500" placeholder="اكتب اقتراحك أو المشكلة اللي قابلتك"></textarea>
+    <button class="btn block" data-action="sendFeedback">ابعت</button>
+    <button class="link" data-action="closeModal">إلغاء</button>`),
+  sendFeedback: async () => {
+    try { await api("/api/feedback", { kind: $("#fb-kinds .pick.on").dataset.v, text: $("#fb-text").value }); closeModal(); toast("شكرًا! رسالتك وصلت للمدرس."); }
+    catch (e) { fail(e); }
+  },
+  sendExperience: async () => {
+    const chosen = $("#exp-card .pick.on");
+    if (!chosen) return toast("اختار تقييمك الأول: من «ممتاز» لـ «مش عاجبني».", "bad");
+    try { await api("/api/feedback", { kind: "rating", rating: Number(chosen.dataset.v), text: $("#exp-text").value }); endExperience("شكرًا! رأيك وصل للمدرس."); }
+    catch (e) { fail(e); }
+  },
+  skipExperience: async () => {
+    try { await api("/api/feedback", { kind: "rating", rating: null }); endExperience(""); } catch (e) { fail(e); }
+  },
+  closeFeedback: async (el) => {
+    try { await api(`/api/teacher/feedback/${el.dataset.id}`, {}); await viewTeacher(); } catch (e) { fail(e); }
   },
   closeReport: async (el) => {
     if (el.dataset.disable && !confirm("إيقاف السؤال هيخفيه من كل الطلاب. متأكد؟")) return;

@@ -260,6 +260,7 @@ def teacher_overview(conn) -> dict:
         "questions": one("SELECT COUNT(*) FROM questions WHERE active=1"),
         "attempts": one("SELECT COUNT(*) FROM attempts"),
         "open_reports": one("SELECT COUNT(*) FROM reports WHERE status='open'"),
+        "open_feedback": one("SELECT COUNT(*) FROM feedback WHERE status='open'"),
         "chapters": [
             dict(c) | {"percent": round(100 * c["correct"] / c["attempts"], 1) if c["attempts"] else None}
             for c in chapters if c["questions"]
@@ -302,6 +303,20 @@ def teacher_reports(conn) -> list[dict]:
         "JOIN chapters c ON c.id = q.chapter_id WHERE r.status='open' ORDER BY r.sure DESC, r.id DESC LIMIT 200"
     ).fetchall()
     return [dict(r) | {"options": json.loads(r["options"])} for r in rows]
+
+
+def teacher_feedback(conn) -> dict:
+    """Students' open messages, and how they rated the app so far."""
+    rows = conn.execute(
+        "SELECT f.id, f.kind, f.rating, f.text, f.ts, u.name AS student, u.phone, u.role FROM feedback f "
+        "JOIN users u ON u.id = f.user_id WHERE f.status='open' ORDER BY f.id DESC LIMIT 200"
+    ).fetchall()
+    rated = conn.execute("SELECT COUNT(rating) AS n, AVG(rating) AS mean FROM feedback WHERE kind='rating'").fetchone()
+    return {
+        "rows": [dict(r) | {"phone": "" if r["role"] == "guest" else r["phone"]} for r in rows],
+        "ratings": rated["n"],
+        "average": round(rated["mean"], 1) if rated["n"] else None,
+    }
 
 
 def teacher_streaks(conn, minimum: int = 3) -> list[dict]:

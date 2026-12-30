@@ -340,3 +340,24 @@ body[data-scene=""][data-ch="3"] #scene::before { background-image: url(/static/
 body[data-scene=""][data-ch="4"] #scene::before { background-image: url(/static/img/ch4.jpg); opacity: .32; }
 /* A finish-flag strip under the main headings. */
 .card > h2, .page-head { padding-bottom: 14px; background: repeating-conic-gradient(rgba(255,255,255,.6) 0% 25%, transparent 0% 50%) 0 100% / 8px 8px repeat-x; }
+/* Students' messages: a quiet line under the garage, and the one-time question about the app. */
+.write-us { display: block; margin: 4px auto 0; }
+#exp-card textarea, #modal textarea { margin-bottom: 10px; }
+/* A phone held sideways: little height, so the bars shrink and things sit side by side. */
+@media (orientation: landscape) and (max-height: 520px) {
+  body { padding-bottom: 54px; }
+  #topbar { position: static; padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); }
+  #nav { padding: 2px max(4px, env(safe-area-inset-right)) calc(2px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
+  #nav button { flex-direction: row; justify-content: center; gap: 8px; padding: 7px 0; }
+  #nav button .ico { margin: 0; }
+  #app { padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
+  .start-row { position: static; }
+  .btn.engine { width: 84px; height: 84px; margin: 4px auto; }
+  .picks.chapters { grid-template-columns: repeat(4, 1fr); }
+  .pick.photo { min-height: 84px; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 9px; }
+  .opts .opt.unsure { grid-column: 1 / -1; }
+  .q-text { font-size: 17px; margin: 6px 0 10px; }
+  body:not([data-scene=""]) #toasts { bottom: 62px; }
+  #modal .box { max-height: 96vh; }
+}

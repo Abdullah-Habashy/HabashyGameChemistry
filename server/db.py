@@ -133,6 +133,24 @@ CREATE TABLE IF NOT EXISTS timed_serve (
     question_id INTEGER NOT NULL,
     ts INTEGER NOT NULL
 );
+-- One row per day a user opened the app.
+CREATE TABLE IF NOT EXISTS visits (
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    PRIMARY KEY (user_id, day)
+) WITHOUT ROWID;
+-- Students' messages to the teacher. kind: suggest, problem, complaint, or rating: the one-time
+-- answer to "how do you find the app?" (rating NULL means asked and skipped).
+CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    rating INTEGER,
+    text TEXT NOT NULL DEFAULT '',
+    ts INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open'
+);
+CREATE INDEX IF NOT EXISTS ix_feedback_user ON feedback(user_id, kind);
 CREATE TABLE IF NOT EXISTS exams (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL,
