@@ -676,7 +676,7 @@ def test_developer_link_pretends_a_day_for_one_account(conn, camp_on, tmp_path, 
 
 # ---------------------------------------------------------------- arriving from the teaching platform
 
-def lesson_pass(student=19360, item=1493, expires=None):
+def lesson_pass(student=19360, item=1495, expires=None):
     text = f"402.12.{student}.0.{item}.{expires or int(time.time()) + 3600}"
     return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=") + "." + "s" * 43
 

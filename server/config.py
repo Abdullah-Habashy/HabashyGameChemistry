@@ -66,7 +66,7 @@ FUEL_WRONG_RUN = 3
 # and the camp batch its students belong to ("" = the student chooses). Any other lesson is refused.
 PLATFORM_LESSON_URL = os.environ.get("HG_PLATFORM_LESSON_URL", "https://api.abdullah-habashy.com/v1/academy/scorm")
 PLATFORM_ITEMS = {
-    1493: "",  # trial lesson in the foundation course
+    1495: "",  # trial lesson in the foundation course 2027
 }
 
 SESSION_DAYS = 30
