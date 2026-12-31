@@ -445,3 +445,9 @@ body { padding-bottom: 0; }
 .pick .opens { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: .78em; }
 .st-row { padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 8px; }
 .picks.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+
+/* Developer bar: only on a device that opened the developer link */
+#dev-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 12px 0; padding: 10px 12px; border: 1px dashed var(--gold); border-radius: 12px; background: var(--gold-soft); font-size: 13px; }
+#dev-bar b { color: var(--gold); } #dev-bar .grow { flex: 1 1 140px; }
+#dev-bar input { padding: 4px 8px; border-radius: 8px; }
+.batch-card .pick.shut small { display: flex; align-items: center; gap: 4px; }

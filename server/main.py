@@ -124,6 +124,14 @@ def choose_batch(data: dict = Body(...), user=Depends(student), conn=Depends(get
     return {"ok": True}
 
 
+@app.post("/api/dev")
+def dev(data: dict = Body(...), user=Depends(current_user), conn=Depends(get_conn)):
+    """Developer link: a trial date and a fresh batch choice, for the caller's own account."""
+    pretend = data.get("today")
+    camp.dev_set(conn, user["id"], data.get("key", ""), None if pretend is None else str(pretend), bool(data.get("reset_batch")))
+    return {"ok": True}
+
+
 @app.get("/api/notifications")
 def notifications(user=Depends(current_user), conn=Depends(get_conn)):
     rows = conn.execute(

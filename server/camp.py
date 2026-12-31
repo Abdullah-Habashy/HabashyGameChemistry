@@ -63,7 +63,10 @@ def on() -> bool:
     return bool(config.CAMP_ON)
 
 
-def _today() -> date:
+def _today(pretend: str = "") -> date:
+    """Today for the schedule. `pretend` is a developer's own trial date (users.dev_today)."""
+    if pretend:
+        return date.fromisoformat(pretend)
     return date.fromisoformat(config.CAMP_TODAY) if config.CAMP_TODAY else today()
 
 
@@ -96,11 +99,21 @@ def current_day(batch: str, on_date: date | None = None) -> int:
     return sum(1 for d in day_dates(batch) if d <= on_date)
 
 
-def batches() -> list[dict]:
+def guest_batches(on_date: date) -> tuple[str, ...]:
+    """Batches a guest may join: the newest one already running and those still to come.
+
+    A guest account costs nothing to make, so an older batch (more topics open) is for registered students only.
+    """
+    started = [b for b in BATCHES if date.fromisoformat(b) <= on_date]
+    return tuple(b for b in BATCHES if b >= started[-1]) if started else BATCHES
+
+
+def batches(role: str = "student", on_date: date | None = None) -> list[dict]:
+    allowed = guest_batches(on_date or _today()) if role == "guest" else BATCHES
     out = []
     for batch in BATCHES:
         dates = day_dates(batch)
-        out.append({"id": batch, "label": batch_label(batch),
+        out.append({"id": batch, "label": batch_label(batch), "closed": batch not in allowed,
                     "range": f"من {date_label(dates[0])} إلى {date_label(dates[-1])}"})
     return out
 
@@ -127,6 +140,11 @@ def user_batch(conn: sqlite3.Connection, user_id: int) -> tuple[str, str]:
     return (row["batch"], row["role"]) if row else ("", "")
 
 
+def _pretend(conn: sqlite3.Connection, user_id: int) -> str:
+    row = conn.execute("SELECT dev_today FROM users WHERE id=?", (user_id,)).fetchone()
+    return row["dev_today"] if row else ""
+
+
 def open_pairs(conn: sqlite3.Connection, user_id: int) -> set[tuple[int, str]] | None:
     """Topics the student may get new questions from today. None means the camp does not limit this user."""
     if not on():
@@ -136,7 +154,7 @@ def open_pairs(conn: sqlite3.Connection, user_id: int) -> set[tuple[int, str]] |
         return None
     if batch not in BATCHES:
         return set()
-    reached = current_day(batch)
+    reached = current_day(batch, _today(_pretend(conn, user_id)))
     return {pair for pairs in day_pairs(conn)[:reached] for pair in pairs}
 
 
@@ -157,9 +175,11 @@ def choose(conn: sqlite3.Connection, user_id: int, batch: str) -> None:
     """The student's own, one-time choice. Later changes are the teacher's."""
     if batch not in BATCHES:
         raise CampError(f"الدفعة غير معروفة: {batch!r}. الدفعات المتاحة: {', '.join(BATCHES)}.")
-    current, _role = user_batch(conn, user_id)
+    current, role = user_batch(conn, user_id)
     if current:
         raise CampError(f"أنت مسجل في {batch_label(current)}. تغيير الدفعة من المدرس بس: ابعت له من «قول رأيك».")
+    if role == "guest" and batch not in guest_batches(_today(_pretend(conn, user_id))):
+        raise CampError(f"{batch_label(batch)} بدأت قبل كده، والزائر ما يقدرش يدخلها. اعمل حساب برقم موبايلك وبعدها اخترها.")
     conn.execute("UPDATE users SET batch=? WHERE id=?", (batch, user_id))
 
 
@@ -177,14 +197,15 @@ def view(conn: sqlite3.Connection, user) -> dict | None:
     if not on() or user["role"] == "teacher":
         return None
     batch = user["batch"] if user["batch"] in BATCHES else ""
-    out = {"batch": batch, "batches": batches(), "label": batch_label(batch) if batch else "", "day": 0, "days": []}
+    now = _today(user["dev_today"])
+    out = {"batch": batch, "batches": batches(user["role"], now), "label": batch_label(batch) if batch else "", "day": 0, "days": []}
     if not batch:
         return out
     progress = {(r["chapter_id"], r["lesson"]): (r["total"], r["done"]) for r in conn.execute(
         "SELECT q.chapter_id, q.lesson, COUNT(*) AS total, COUNT(uq.question_id) AS done "
         "FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "
         "WHERE q.active = 1 GROUP BY q.chapter_id, q.lesson", (user["id"],))}
-    now, dates, reached = _today(), day_dates(batch), current_day(batch)
+    dates, reached = day_dates(batch), current_day(batch, now)
     out["day"] = reached
     out["starts"] = date_label(dates[0])
     out["today"] = dates[reached - 1] == now if reached else False  # false on a Thursday or Friday
@@ -214,3 +235,31 @@ def find_students(conn: sqlite3.Connection, query: str, limit: int = 20) -> list
             for r in conn.execute(
                 "SELECT id, name, phone, role, batch FROM users WHERE role != 'teacher' AND (name LIKE ? OR phone LIKE ?) "
                 "ORDER BY name LIMIT ?", (like, like, limit))]
+
+
+# ---------------------------------------------------------------- the developer's own trial settings
+
+def dev_key() -> str:
+    """The secret in the developer link (data/dev_key.txt, made on first use). Whoever has it may try things on their own account."""
+    import secrets
+    path = config.DATA_DIR / "dev_key.txt"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_urlsafe(18), encoding="ascii")
+    return path.read_text(encoding="ascii").strip()
+
+
+def dev_set(conn: sqlite3.Connection, user_id: int, key: str, pretend: str | None, reset_batch: bool) -> None:
+    """Pretend it is another day, or choose the batch again: for the calling account only."""
+    import secrets
+    if not secrets.compare_digest(str(key), dev_key()):
+        raise CampError("مفتاح المطوّر غير صحيح: افتح رابط المطوّر من جديد (الملف data/dev_link.txt).")
+    if pretend is not None:
+        if pretend:
+            try:
+                date.fromisoformat(pretend)
+            except ValueError:
+                raise CampError(f"تاريخ التجربة غير صحيح: {pretend!r}. الصيغة المطلوبة YYYY-MM-DD زي 2027-01-02.") from None
+        conn.execute("UPDATE users SET dev_today=? WHERE id=?", (pretend, user_id))
+    if reset_batch:
+        conn.execute("UPDATE users SET batch='' WHERE id=?", (user_id,))

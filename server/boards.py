@@ -244,6 +244,7 @@ def profile(conn, user) -> dict:
         "rank_today": my_rank(conn, "d", keys["d"], uid),
         "rank_week": my_rank(conn, "w", keys["w"], uid),
         "camp": camp.view(conn, user),
+        "dev_today": user["dev_today"],
         "timed_seconds": config.TIMED_SECONDS,
         "timed_points": config.TIMED_POINTS,
         "next_streak_badge": next((m for m in sorted(config.STREAK_MILESTONES) if m > current_streak(user)), None),

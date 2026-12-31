@@ -531,3 +531,35 @@ def test_camp_progress_and_api(conn, camp_on):
     counts = {c["id"]: c["students"] for c in boss.get("/api/teacher/overview").json()["camp"]}
     assert counts["2027-01-16"] == 1 and counts["2027-01-02"] == 0
     assert game.next_question(conn, teacher_id, None, "new", []) is not None  # the teacher is never limited
+
+
+def test_guest_cannot_join_an_older_batch(conn, camp_on):
+    camp_on("2027-01-12")  # the 2 and 9 January batches are running
+    guest = auth.create_guest(conn)
+    with pytest.raises(camp.CampError, match="بدأت قبل كده"):
+        camp.choose(conn, guest, "2027-01-02")
+    assert [b["closed"] for b in camp.view(conn, conn.execute("SELECT * FROM users WHERE id=?", (guest,)).fetchone())["batches"]] == [True, False, False]
+    camp.choose(conn, guest, "2027-01-09")
+    student = make_user(conn, 5)
+    camp.choose(conn, student, "2027-01-02")  # a registered student still may
+    camp_on("2027-01-01")
+    assert camp.guest_batches(camp._today()) == camp.BATCHES  # before any batch starts all three are open to a guest
+
+
+def test_developer_link_pretends_a_day_for_one_account(conn, camp_on, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    camp_on("2026-12-31")
+    me, other = make_user(conn, 1), make_user(conn, 2)
+    for uid in (me, other):
+        camp.choose(conn, uid, "2027-01-02")
+    client = TestClient(app)
+    client.cookies.set("hg_session", auth.new_session(conn, me))
+    assert client.post("/api/dev", json={"key": "wrong", "today": "2027-01-02"}).status_code == 400
+    assert client.post("/api/dev", json={"key": camp.dev_key(), "today": "2 يناير"}).status_code == 400
+    assert client.post("/api/dev", json={"key": camp.dev_key(), "today": "2027-01-02"}).status_code == 200
+    assert len(camp.open_pairs(conn, me)) == len(camp.day_pairs(conn)[0]) and camp.open_pairs(conn, other) == set()
+    profile = client.get("/api/me").json()
+    assert profile["dev_today"] == "2027-01-02" and profile["camp"]["day"] == 1 and profile["camp"]["days"][0]["today"]
+    assert client.post("/api/dev", json={"key": camp.dev_key(), "today": "", "reset_batch": True}).status_code == 200
+    profile = client.get("/api/me").json()
+    assert profile["dev_today"] == "" and profile["camp"]["batch"] == ""

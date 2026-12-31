@@ -207,6 +207,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE chapters ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
         if "batch" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
             conn.execute("ALTER TABLE users ADD COLUMN batch TEXT NOT NULL DEFAULT ''")
+        if "dev_today" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
+            conn.execute("ALTER TABLE users ADD COLUMN dev_today TEXT NOT NULL DEFAULT ''")
         if conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0:
             added = import_questions(conn, config.SEED_PATH)
             print(f"Database was empty: imported {added} sample questions from {config.SEED_PATH.name}")

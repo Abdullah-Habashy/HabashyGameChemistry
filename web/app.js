@@ -344,7 +344,7 @@ async function go(view) {
   window.scrollTo(0, 0);
   try {
     if (view !== "play-run") await refreshMe();
-    drawShell();
+    drawShell(); drawDevBar();
     if (needsBatch()) return viewBatch();
     await VIEWS[view]();
   } catch (e) { if (state.me) { app.innerHTML = `<div class="error">${esc(e.message)}</div>`; } }
@@ -360,6 +360,30 @@ document.addEventListener("click", (e) => {
   if (act && ACTIONS[act.dataset.action]) ACTIONS[act.dataset.action](act);
 });
 
+// ---------------------------------------------------------------- developer link
+// Opening the app with #dev=KEY keeps the key on this device and shows a bar for trying things
+// on this account only: pretend it is another day, or choose the batch again.
+const DEV_STORE = "hg_dev";
+(() => {
+  const m = location.hash.match(/^#dev=(.+)$/);
+  if (m) { localStorage.setItem(DEV_STORE, decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
+})();
+const devKey = () => localStorage.getItem(DEV_STORE) || "";
+function drawDevBar() {
+  let bar = $("#dev-bar");
+  if (!devKey() || !state.me) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "dev-bar"; app.before(bar); }
+  const t = state.me.dev_today;
+  bar.innerHTML = `<b>وضع المطوّر</b><span class="grow">${t ? "النهارده عندك: " + esc(t) : "التاريخ الحقيقي"} · على حسابك بس</span>
+    <input type="date" id="dev-date" value="${esc(t)}"><button class="btn small" data-action="devDate">اعتبره النهارده</button>
+    ${t ? `<button class="btn small ghost" data-action="devReal">التاريخ الحقيقي</button>` : ""}
+    <button class="btn small ghost" data-action="devBatch">اختار الدفعة من جديد</button>
+    <button class="link" data-action="devOff">اقفل الوضع</button>`;
+}
+async function devCall(body) {
+  try { await api("/api/dev", { key: devKey(), ...body }); await go(rootView()); } catch (e) { fail(e); }
+}
+
 // ---------------------------------------------------------------- the camp: batch choice and the 30-day plan
 const LOCK_IC = `<svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
 const needsBatch = () => Boolean(state.me && state.me.camp && !state.me.camp.batch);
@@ -368,7 +392,10 @@ function viewBatch() {
   const camp = state.me.camp;
   app.innerHTML = `<div class="card batch-card"><h2>${ic("flags")}أنت في دفعة إيه؟</h2>
     <p class="muted">دفعتك بتحدد جدولك: كل يوم بتتفتح لك جزئيات اليوم، واللي قبلها بيفضل مفتوح.</p>
-    <div class="picks batches">${camp.batches.map((b) => pick("pickBatch", b.id, `<b>${esc(b.label)}</b><small>${esc(b.range)}</small>`, b.id === state.batchPick)).join("")}</div>
+    <div class="picks batches">${camp.batches.map((b) => b.closed
+      ? pick("pickBatch", b.id, `<b>${esc(b.label)}</b><small>${LOCK_IC}بدأت قبل كده: للحسابات المسجلة بس</small>`, false, "disabled", "shut")
+      : pick("pickBatch", b.id, `<b>${esc(b.label)}</b><small>${esc(b.range)}</small>`, b.id === state.batchPick)).join("")}</div>
+    ${camp.batches.some((b) => b.closed) ? `<p class="note">دفعتك من اللي بدأوا؟ <button class="link" data-action="authTab" data-tab="register">اعمل حساب برقم موبايلك</button> وبعدها اخترها.</p>` : ""}
     <button class="btn big block" data-action="confirmBatch" ${state.batchPick ? "" : "disabled"}>تأكيد الدفعة</button>
     <p class="note">الاختيار مرة واحدة. لو اخترت غلط، تغيير الدفعة من المدرس بس.</p></div>`;
 }
@@ -1074,6 +1101,10 @@ const ACTIONS = {
     const pairs = [...new Set(picked.map((m) => topicKey(m.chapter_id, m.lesson)))].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
     startPlay("mistakes", { chapterId: 0, topics: filtered ? pairs : [], total: picked.length, base: 0 });
   },
+  devDate: () => { const v = $("#dev-date").value; if (!v) return toast("اختار تاريخ الأول.", "bad"); devCall({ today: v }); },
+  devReal: () => devCall({ today: "" }),
+  devBatch: () => devCall({ reset_batch: true }),
+  devOff: async () => { await devCall({ today: "" }); localStorage.removeItem(DEV_STORE); drawDevBar(); toast("اتقفل وضع المطوّر على الجهاز ده."); },
   pickBatch: (el) => { state.batchPick = el.dataset.v; viewBatch(); },
   confirmBatch: async (el) => {
     el.disabled = true;
