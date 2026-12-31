@@ -119,7 +119,7 @@ body.landing #scene { animation: settle .5s cubic-bezier(.16,.84,.3,1); }
 .next .up { font-size: .7em; margin-inline-start: 4px; }
 /* The badge garage: one car per streak milestone, locked ones dimmed. */
 .garage { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
-@media (min-width: 620px) { .garage { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 620px) { .garage { grid-template-columns: repeat(4, 1fr); } }
 .car { background: var(--deep); border: 1px solid var(--gold); border-radius: 14px; overflow: hidden; text-align: center; padding-bottom: 8px; box-shadow: 0 0 14px rgba(255,216,74,.18); }
 .car img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
 .car b { display: block; margin-top: 6px; font-size: 16px; } .car small { color: var(--muted); font-size: 12px; }
@@ -462,3 +462,4 @@ p.fuel-say { font-size: 1.05rem; font-weight: 700; }
 #dev-bar b { color: var(--gold); } #dev-bar .grow { flex: 1 1 140px; }
 #dev-bar input { padding: 4px 8px; border-radius: 8px; }
 .batch-card .pick.shut small { display: flex; align-items: center; gap: 4px; }
+.icon-btn[hidden] { display: none; }

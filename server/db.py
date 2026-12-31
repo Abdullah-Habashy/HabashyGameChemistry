@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS users (
     best_streak INTEGER NOT NULL DEFAULT 0,
     last_goal_day TEXT
 );
+CREATE TABLE IF NOT EXISTS kept (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
 CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -230,6 +236,9 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN fuel_turn INTEGER NOT NULL DEFAULT 0")
         if "fuel_day" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN fuel_day TEXT NOT NULL DEFAULT ''")
+        if "platform_id" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN platform_id INTEGER")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_platform ON users(platform_id)")
         if conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0:
             added = import_questions(conn, config.SEED_PATH)
             print(f"Database was empty: imported {added} sample questions from {config.SEED_PATH.name}")

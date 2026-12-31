@@ -100,18 +100,30 @@ const optBody = (text, g) => (g ? `<span class="opt-graph">${graphSvg(g, true)}<
 const eqLines = (list) => (list || []).map((e) => `<div class="eq" dir="ltr">${esc(e)}</div>`).join("");
 const num = (n) => Number(n).toLocaleString("ar-EG");
 
+// Inside the platform's locked lesson frame the browser refuses localStorage and cookies. There the few things
+// this device would remember live in memory and on the server, and a token in a header stands in for the cookie.
+const store = (() => {
+  try { localStorage.getItem("hg_sound"); return localStorage; } catch (e) { /* locked frame */ }
+  const map = new Map();
+  const send = (key, value) => { if (state.me && key !== "hg_dev") api("/api/keep", { key, value }).catch(fail); };
+  return { locked: true, getItem: (k) => (map.has(k) ? map.get(k) : null), fill: (all) => Object.entries(all).forEach(([k, v]) => map.set(k, v)),
+    setItem: (k, v) => { map.set(k, String(v)); send(k, String(v)); }, removeItem: (k) => { map.delete(k); send(k, null); } };
+})();
+let bearer = "";
+
 async function api(path, body) {
+  const signed = bearer ? { Authorization: "Bearer " + bearer } : {};
   let res;
   try {
-    res = await fetch(path, body === undefined ? {} : {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    res = await fetch(path, body === undefined ? { headers: signed } : {
+      method: "POST", headers: { "Content-Type": "application/json", ...signed }, body: JSON.stringify(body),
     });
   } catch (e) {
     throw new Error(`تعذّر الاتصال بالسيرفر (${location.host}). اتأكد إن الإنترنت شغال وحاول تاني.`);
   }
   let data = null;
   try { data = await res.json(); } catch (e) { /* not JSON */ }
-  if (res.status === 401 && state.me) { state.me = null; showAuth(); }
+  if (res.status === 401 && state.me) { const from = state.me.platform; state.me = null; from ? showReopen() : showAuth(); }
   if (!res.ok) {
     throw new Error((data && data.detail) || `السيرفر رجّع خطأ رقم ${res.status} عند طلب ${path}. بلّغ المدرس بالرقم ده.`);
   }
@@ -132,7 +144,7 @@ const fail = (e) => toast(e.message, "bad");
 
 // ---------------------------------------------------------------- sound
 let audioCtx = null;
-let soundOn = localStorage.getItem("hg_sound") !== "off";
+let soundOn = store.getItem("hg_sound") !== "off";
 function drawSoundButton() { const b = $("#sound-btn"); if (b) { b.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 4V6L7 10z"/>${soundOn ? '<path d="M15 9a4 4 0 0 1 0 6"/><path d="M17.5 6.5a8 8 0 0 1 0 11"/>' : '<path d="M15 9.5l5 5"/><path d="M20 9.5l-5 5"/>'}</svg>`; b.title = soundOn ? "إيقاف الصوت" : "تشغيل الصوت"; } }
 // Browsers only allow sound after a tap, so the audio context is prepared inside the tap itself.
 function unlockSound() {
@@ -184,7 +196,7 @@ function windowSound() {
     <rect class="pane" width="120" height="84" fill="url(#door-glass)"/></g>
     <path d="M12 74 30 18q3-8 12-8h56q10 0 10 10v54z" fill="none" stroke="#dfe5ff" stroke-width="3.5" stroke-linejoin="round"/></svg><b>${closing ? "الصوت اتكتم" : "الصوت رجع"}</b>`;
   document.body.append(box);
-  const done = () => { localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton();
+  const done = () => { store.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton();
     const b = $("#window-btn"); if (b) b.textContent = windowLabel(); };
   if (closing) fadeCrowd(0, 420, () => { soundOn = false; ambience(false); done(); });
   else { soundOn = true; unlockSound(); warmSounds(); if (crowd) crowd.volume = 0; ambience(Boolean(state.play)); fadeCrowd(CROWD_VOL, 420); done(); }
@@ -283,7 +295,7 @@ const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-
 const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
 const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
 // Streak badges are cars, cheapest first: days in a row, name, photo.
-const CARS = [[3, "BMW M4", "car-m4"], [7, "نيسان GT-R", "car-gtr"], [14, "بورش 911", "car-911"], [30, "فيراري", "car-ferrari"], [60, "لامبورجيني", "car-lambo"], [100, "بوجاتي", "car-bugatti"]];
+const CARS = [[3, "BMW M4", "car-m4"], [7, "نيسان GT-R", "car-gtr"], [14, "بورش 911", "car-911"], [30, "فيراري", "car-ferrari"]];
 // Cups for right answers in a row.
 const COMBOS = [[5, "انطلاقة قوية"], [10, "لفة مثالية"], [25, "أسرع لفة"], [50, "بطل الحلبة"]];
 // The car a student has reached, shown beside the name on the boards.
@@ -299,6 +311,7 @@ function drawShell() {
   // Solving one chapter puts that chapter's photo and colour behind the questions.
   document.body.dataset.ch = state.play && state.play.chapterId ? chapterNo(state.play.chapterId) : "";
   ambience(Boolean(state.play));
+  $('[data-action="logout"]').hidden = state.me.platform;   // the lesson is their only way back in
   const rank = $("#top-rank"), today = state.me.role === "student" && state.me.rank_today.rank;
   rank.hidden = !today;
   if (today) rank.innerHTML = `<b>${num(today)}</b>النهاردة`;
@@ -367,9 +380,9 @@ document.addEventListener("click", (e) => {
 const DEV_STORE = "hg_dev";
 (() => {
   const m = location.hash.match(/^#dev=(.+)$/);
-  if (m) { localStorage.setItem(DEV_STORE, decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
+  if (m) { store.setItem(DEV_STORE, decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
 })();
-const devKey = () => localStorage.getItem(DEV_STORE) || "";
+const devKey = () => store.getItem(DEV_STORE) || "";
 function drawDevBar() {
   let bar = $("#dev-bar");
   if (!devKey() || !state.me) { if (bar) bar.remove(); return; }
@@ -510,6 +523,14 @@ function showAuth(tab = "login", error = "") {
   });
 }
 
+// Students of the platform have no password here: their lesson is the way in.
+function showReopen(error = "") {
+  $("#topbar").hidden = true; $("#nav").hidden = true;
+  app.innerHTML = `<div class="auth"><div class="auth-hero"><div class="auth-art"><img src="/static/img/driver.webp" alt=""></div><h1>حلبة الكيمياء</h1></div>
+    <div class="card"><h3>ارجع للمنصة</h3><p>${esc(error || "وقت الدخول خلص. افتح درس «حلبة الكيمياء» من المنصة تاني.")}</p>
+    <p class="muted">كل اللي حليته محفوظ.</p></div></div>`;
+}
+
 // ---------------------------------------------------------------- my data
 function rankLine(r, label) {
   if (!r.rank) return `<p><b>${label}:</b> لسه ما حلّتش أسئلة جديدة صح. ابدأ دلوقتي وادخل اللوحة!</p>`;
@@ -521,7 +542,7 @@ function rankLine(r, label) {
 
 // ---------------------------------------------------------------- phone notifications
 // A device that allowed notifications gets the student's reminder and the teacher's messages while the app is closed.
-const PUSH_OK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const PUSH_OK = !store.locked && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const REMIND = [[15, "ربع ساعة"], [60, "ساعة"], [180, "٣ ساعات"]];
 const clock = (ms) => new Date(ms).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" });
@@ -549,6 +570,7 @@ async function enablePush() {
   state.pushOn = true;
 }
 function pushCard() {
+  if (store.locked) return "";   // the platform's lesson frame has no notifications at all
   let body;
   if (!PUSH_OK) body = IS_IOS && !navigator.standalone
     ? `<p class="muted">على الآيفون الإشعارات بتشتغل بعد ما تضيف التطبيق للشاشة الرئيسية: دوس زرار المشاركة في المتصفح، اختار «إضافة إلى الشاشة الرئيسية»، وافتح التطبيق من الأيقونة الجديدة.</p>`
@@ -688,7 +710,7 @@ function drawStart() {
 
 // A paused run is kept on this device, so the student can come back to the same choice later.
 const pauseKey = () => `hg_pause_${state.me.id}`;
-function loadPause() { try { return JSON.parse(localStorage.getItem(pauseKey())); } catch (e) { return null; } }
+function loadPause() { try { return JSON.parse(store.getItem(pauseKey())); } catch (e) { return null; } }
 function pauseCard(p) {
   const due = p.until && Date.now() >= p.until;
   const when = p.why === "soon" ? "راجع على طول" : p.why === "video" ? "هتكمّل بعد ما تشوف الفيديو تاني"
@@ -1149,7 +1171,7 @@ const ACTIONS = {
   closeModal,
   goFirst: () => go(state.me.role === "teacher" ? "teacher" : "play"),
   openToday: () => { state.board = "d"; go("boards"); },
-  toggleSound: () => { clearInterval(crowdFade); soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); if (crowd) crowd.volume = CROWD_VOL; } ambience(Boolean(state.play)); },
+  toggleSound: () => { clearInterval(crowdFade); soundOn = !soundOn; store.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); if (crowd) crowd.volume = CROWD_VOL; } ambience(Boolean(state.play)); },
   windowSound,
   boardTab: (el) => { state.board = el.dataset.tab; viewBoards().catch(fail); },
   pickWinner: async () => {
@@ -1193,7 +1215,7 @@ const ACTIONS = {
       await go(first ? rootView() : "home");
     } catch (e) { fail(e); }
   },
-  devOff: async () => { await devCall({ today: "" }); localStorage.removeItem(DEV_STORE); drawDevBar(); toast("اتقفل وضع المطوّر على الجهاز ده."); },
+  devOff: async () => { await devCall({ today: "" }); store.removeItem(DEV_STORE); drawDevBar(); toast("اتقفل وضع المطوّر على الجهاز ده."); },
   pickBatch: (el) => { state.batchPick = el.dataset.v; viewBatch(); },
   confirmBatch: async (el) => {
     el.disabled = true;
@@ -1284,21 +1306,21 @@ const ACTIONS = {
     if (!p) return closeModal();
     const chapter = state.me.chapters.find((c) => c.id === p.chapterId);
     const label = p.source === "mistakes" ? "أخطائي" : (chapter ? chapter.name : "كل الأبواب") + (p.topics.length ? ` · ${num(p.topics.length)} موضوع` : "");
-    localStorage.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
+    store.setItem(pauseKey(), JSON.stringify({ source: p.source, chapterId: p.chapterId, topics: p.topics, total: p.total,
       base: p.base + p.done, timed: p.timed, log: p.log.slice(Math.floor(p.log.length / LAP) * LAP), lapBase: p.lapBase + Math.floor(p.log.length / LAP), bestMs: p.bestMs, label, why, until: why === "tomorrow" ? next.getTime() : why === "timer" ? Date.now() + mins * 60000 : null }));
     closeModal(); stopPlayTimers(); state.play = null;
     if (why === "timer") {
       api("/api/reminder", { minutes: mins }).then((r) => { state.me.reminder_at = r.reminder_at; }).catch(fail);
-      toast(state.pushOn ? "اتحفظ مكانك، وهيوصلك إشعار في ميعادك." : "اتحفظ مكانك. فعّل الإشعارات من «بياناتي» عشان التذكير يوصلك والتطبيق مقفول.");
+      toast(state.pushOn ? "اتحفظ مكانك، وهيوصلك إشعار في ميعادك." : store.locked ? "اتحفظ مكانك. هتلاقي «كمّل» لما ترجع من درس المنصة." : "اتحفظ مكانك. فعّل الإشعارات من «بياناتي» عشان التذكير يوصلك والتطبيق مقفول.");
     } else toast("اتحفظ مكانك. هتلاقي «كمّل» في صفحة حل.");
     go("play");
   },
-  dropPause: () => { localStorage.removeItem(pauseKey()); viewPlay().catch(fail); },
+  dropPause: () => { store.removeItem(pauseKey()); viewPlay().catch(fail); },
   resumePause: () => {
     const saved = loadPause();
     if (!saved) return viewPlay().catch(fail);
     if (saved.source !== "mistakes" && state.me.chapters.some((c) => c.id === saved.chapterId && c.locked)) return toast("الباب ده مقفول دلوقتي. هتكمّل منه لما المدرس يفتحه.", "bad");
-    localStorage.removeItem(pauseKey());
+    store.removeItem(pauseKey());
     if (saved.source !== "mistakes") { state.chapterId = saved.chapterId; state.topics = new Set(saved.topics.map(([c, l]) => topicKey(c, l))); }
     startPlay(saved.source, saved, Boolean(saved.timed));
   },
@@ -1384,9 +1406,20 @@ function startPlay(source, saved = null, timed = false) {
 
 const VIEWS = { home: viewHome, play: viewPlay, mistakes: viewMistakes, boards: viewBoards, notifications: viewNotifications, teacher: viewTeacher };
 
+// The lesson opens the app at #p=PASS&n=NAME. In the locked frame that address stays, so a reload signs in again.
+async function enterFromPlatform() {
+  const from = new URLSearchParams(location.hash.slice(1));
+  if (!from.get("p")) return;
+  const { token } = await api("/api/platform/enter", { pass: from.get("p"), name: from.get("n") || "" });
+  if (store.locked) bearer = token;
+  else history.replaceState(null, "", location.pathname);
+}
+
 async function start() {
   state.fuelDraft = null;
-  try { await refreshMe(); } catch (e) { return showAuth(); }
+  try { await enterFromPlatform(); } catch (e) { return showReopen(e.message); }
+  try { await refreshMe(); } catch (e) { return store.locked ? showReopen() : showAuth(); }
+  if (store.locked) { store.fill(state.me.kept); soundOn = store.getItem("hg_sound") !== "off"; drawSoundButton(); }
   await syncPush();
   go(state.me.role === "teacher" ? "teacher" : "play");
 }
@@ -1395,7 +1428,7 @@ setInterval(() => {
   if (!state.me || state.me.role === "teacher") return;
   const p = loadPause();
   if (!p || !p.until || p.told || Date.now() < p.until) return;
-  localStorage.setItem(pauseKey(), JSON.stringify({ ...p, told: true }));
+  store.setItem(pauseKey(), JSON.stringify({ ...p, told: true }));
   toast("ميعاد رجوعك للحل جه. دوس «كمّل» في صفحة حل.", "gold");
   if (state.view === "play" && !state.play) viewPlay().catch(fail);
 }, 30000);

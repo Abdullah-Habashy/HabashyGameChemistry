@@ -3,11 +3,12 @@ import sys
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import Body, Cookie, Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Body, Cookie, Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, boards, camp, config, db, fuel, game, push
+from . import auth, boards, camp, config, db, fuel, game, platform, push
 from .timeutil import day_key, now_ts, today
 
 COOKIE = "hg_session"
@@ -23,6 +24,10 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Habashy Chemistry Game", lifespan=lifespan, docs_url=None, redoc_url=None)
+# The platform shows its lessons in a locked frame, where a page has no origin ("null") and no cookies.
+# Such a page signs in with a token in a header; cookies are never accepted from it.
+app.add_middleware(CORSMiddleware, allow_origins=["null"], allow_credentials=False, allow_methods=["GET", "POST"],
+                   allow_headers=["Authorization", "Content-Type"], max_age=86400)
 
 
 def get_conn():
@@ -33,7 +38,13 @@ def get_conn():
         conn.close()
 
 
-def current_user(conn=Depends(get_conn), token: str | None = Cookie(default=None, alias=COOKIE)):
+def session_token(cookie: str | None = Cookie(default=None, alias=COOKIE), authorization: str | None = Header(default=None)):
+    if authorization and authorization.startswith("Bearer "):
+        return authorization[7:]
+    return cookie
+
+
+def current_user(conn=Depends(get_conn), token: str | None = Depends(session_token)):
     user = auth.user_for_token(conn, token)
     if user is None:
         raise HTTPException(401, "انتهت جلسة الدخول. سجّل دخولك من جديد.")
@@ -57,6 +68,7 @@ def teacher(user=Depends(current_user)):
 @app.exception_handler(push.PushError)
 @app.exception_handler(camp.CampError)
 @app.exception_handler(fuel.FuelError)
+@app.exception_handler(platform.PlatformError)
 async def user_error(_request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=400)
 
@@ -96,8 +108,22 @@ def login(response: Response, data: dict = Body(...), conn=Depends(get_conn)):
     return {"ok": True}
 
 
+@app.post("/api/platform/enter")
+def platform_enter(response: Response, data: dict = Body(...), conn=Depends(get_conn)):
+    """A student arriving from the platform's lesson. The token is for the locked frame, the cookie for everyone else."""
+    token = auth.new_session(conn, platform.enter(conn, str(data.get("pass", "")), data.get("name", "")))
+    _set_cookie(response, token)
+    return {"token": token}
+
+
+@app.post("/api/keep")
+def keep(data: dict = Body(...), user=Depends(current_user), conn=Depends(get_conn)):
+    platform.keep(conn, user["id"], data.get("key"), data.get("value"))
+    return {"ok": True}
+
+
 @app.post("/api/logout")
-def logout(response: Response, conn=Depends(get_conn), token: str | None = Cookie(default=None, alias=COOKIE)):
+def logout(response: Response, conn=Depends(get_conn), token: str | None = Depends(session_token)):
     if token:
         conn.execute("DELETE FROM sessions WHERE token=?", (token,))
     response.delete_cookie(COOKIE)
@@ -115,6 +141,8 @@ def me(user=Depends(current_user), conn=Depends(get_conn)):
         and conn.execute("SELECT 1 FROM feedback WHERE user_id=? AND kind='rating'", (user["id"],)).fetchone() is None
     )
     reminder = conn.execute("SELECT due_ts FROM reminders WHERE user_id=?", (user["id"],)).fetchone()
+    profile["platform"] = user["platform_id"] is not None
+    profile["kept"] = platform.kept(conn, user["id"])
     profile["reminder_at"] = reminder["due_ts"] if reminder else None
     return profile
 

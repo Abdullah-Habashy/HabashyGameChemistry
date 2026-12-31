@@ -1,7 +1,10 @@
 """End-to-end checks of the scoring rules and the HTTP API on a temporary database."""
+import base64
 import json
 import os
 import tempfile
+import time
+import types
 from pathlib import Path
 
 _TMP = tempfile.mkdtemp(prefix="hg-test-")
@@ -14,7 +17,7 @@ os.environ["HG_CAMP"] = "0"  # the camp schedule has its own tests, which switch
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server import auth, boards, camp, config, db, fuel, game, push  # noqa: E402
+from server import auth, boards, camp, config, db, fuel, game, platform, push  # noqa: E402
 from server.main import app  # noqa: E402
 
 DAY = 86400
@@ -669,3 +672,80 @@ def test_developer_link_pretends_a_day_for_one_account(conn, camp_on, tmp_path, 
     assert client.post("/api/dev", json={"key": camp.dev_key(), "today": "", "reset_batch": True}).status_code == 200
     profile = client.get("/api/me").json()
     assert profile["dev_today"] == "" and profile["camp"]["batch"] == ""
+
+
+# ---------------------------------------------------------------- arriving from the teaching platform
+
+def lesson_pass(student=19360, item=1493, expires=None):
+    text = f"402.12.{student}.0.{item}.{expires or int(time.time()) + 3600}"
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=") + "." + "s" * 43
+
+
+@pytest.fixture()
+def lesson(conn, monkeypatch):
+    """The platform answers for a genuine pass; `lesson.refuse` makes it refuse."""
+    calls = types.SimpleNamespace(refuse=False, page='<script>var s={"name":"\\u0623\\u062d\\u0645\\u062f \\u0639\\u0644\\u064a"}</script>')
+
+    def fetch(_pass):
+        if calls.refuse:
+            raise platform.PlatformError("refused")
+        return calls.page
+    monkeypatch.setattr(platform, "_fetch_lesson", fetch)
+    return calls
+
+
+def test_platform_student_gets_one_account(conn, lesson):
+    client = TestClient(app)
+    body = {"pass": lesson_pass(), "name": "أحمد علي"}
+    token = client.post("/api/platform/enter", json=body).json()["token"]
+    again = TestClient(app).post("/api/platform/enter", json=body).json()["token"]
+    assert token != again
+    rows = conn.execute("SELECT name, role, platform_id FROM users").fetchall()
+    assert [tuple(r) for r in rows] == [("أحمد علي", "student", 19360)]
+    # The token works alone, with no cookie: that is all a page in the locked frame has.
+    me = TestClient(app).get("/api/me", headers={"Authorization": f"Bearer {token}"}).json()
+    assert me["name"] == "أحمد علي" and me["platform"] is True
+    assert TestClient(app).get("/api/me", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+def test_platform_pass_must_be_genuine(conn, lesson):
+    client = TestClient(app)
+
+    def enter(value):
+        return client.post("/api/platform/enter", json={"pass": value, "name": "أحمد علي"}).status_code
+    assert enter(lesson_pass(expires=1_700_000_000)) == 400
+    assert enter(lesson_pass(item=999)) == 400
+    assert enter("junk") == enter("../../etc/passwd") == enter("") == 400
+    lesson.refuse = True
+    assert enter(lesson_pass()) == 400
+    assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+def test_platform_name_is_not_taken_from_the_browser(conn, lesson):
+    TestClient(app).post("/api/platform/enter", json={"pass": lesson_pass(), "name": "اسم مزوّر"})
+    assert conn.execute("SELECT name FROM users").fetchone()["name"] == "طالب 19360"
+
+
+def test_platform_course_decides_the_batch_once(conn, lesson, monkeypatch):
+    monkeypatch.setitem(config.PLATFORM_ITEMS, 7001, camp.BATCHES[1])
+    uid = platform.enter(conn, lesson_pass(item=7001), "أحمد علي")
+    assert camp.user_batch(conn, uid)[0] == camp.BATCHES[1]
+    camp.set_by_teacher(conn, uid, camp.BATCHES[2])
+    platform.enter(conn, lesson_pass(item=7001), "أحمد علي")
+    assert camp.user_batch(conn, uid)[0] == camp.BATCHES[2]
+
+
+def test_locked_frame_may_call_and_keep(conn, lesson):
+    client = TestClient(app)
+    ok = client.options("/api/me", headers={"Origin": "null", "Access-Control-Request-Method": "GET",
+                                            "Access-Control-Request-Headers": "authorization"})
+    assert ok.headers["access-control-allow-origin"] == "null" and "access-control-allow-credentials" not in ok.headers
+    other = client.get("/", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in other.headers
+    client.post("/api/platform/enter", json={"pass": lesson_pass(), "name": "أحمد علي"})
+    assert client.post("/api/keep", json={"key": "hg_pause_1", "value": "{}"}).status_code == 200
+    assert client.get("/api/me").json()["kept"] == {"hg_pause_1": "{}"}
+    assert client.post("/api/keep", json={"key": "other", "value": "x"}).status_code == 400
+    assert client.post("/api/keep", json={"key": "hg_sound", "value": "x" * 20_001}).status_code == 400
+    client.post("/api/keep", json={"key": "hg_pause_1", "value": None})
+    assert client.get("/api/me").json()["kept"] == {}

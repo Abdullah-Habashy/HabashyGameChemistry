@@ -62,6 +62,13 @@ FUEL_MAX = 3
 FUEL_CHARS = 80
 FUEL_WRONG_RUN = 3
 
+# The teaching platform (server/platform.py). PLATFORM_ITEMS: the number of each course item that opens the game,
+# and the camp batch its students belong to ("" = the student chooses). Any other lesson is refused.
+PLATFORM_LESSON_URL = os.environ.get("HG_PLATFORM_LESSON_URL", "https://api.abdullah-habashy.com/v1/academy/scorm")
+PLATFORM_ITEMS = {
+    1493: "",  # trial lesson in the foundation course
+}
+
 SESSION_DAYS = 30
 BOARD_SIZE = 50
 BOARD_CACHE_SECONDS = 20
@@ -73,8 +80,6 @@ STREAK_MILESTONES = {
     7: "نيسان GT-R (٧ أيام متتالية)",
     14: "بورش 911 (١٤ يوم متتالي)",
     30: "فيراري (٣٠ يوم متتالي)",
-    60: "لامبورجيني (٦٠ يوم متتالي)",
-    100: "بوجاتي (١٠٠ يوم متتالي)",
 }
 COMBO_MILESTONES = {
     5: "انطلاقة قوية (٥ صح ورا بعض)",
