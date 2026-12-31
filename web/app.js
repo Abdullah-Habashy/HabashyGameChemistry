@@ -2,7 +2,7 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
 const state = { me: null, view: "play", chapterId: 0, board: "d", teacherTab: "overview", play: null,
-  topics: new Set(), topicList: [], startOpen: false, showNumbers: false,
+  topics: new Set(), topicList: [], startOpen: false, showNumbers: false, openSections: new Set(),
   mList: [], mChapters: new Set(), mOff: new Set() };
 
 // ---------------------------------------------------------------- helpers
@@ -293,7 +293,6 @@ const chapterNo = (id) => (Math.max(0, state.me.chapters.findIndex((c) => c.id =
 const chapterTrack = (id) => "chem" + chapterNo(id);
 const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || FLAG}</svg>`;
 const pageHead = (icon, title, sub = "") => `<div class="page-head">${ic(icon, "lg")}<div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`;
-const track = (pct) => `<div class="bar ok chapter-bar"><i style="width:${pct}%"></i></div>`;
 // Streak badges are cars, cheapest first: days in a row, name, photo.
 const CARS = [[3, "BMW M4", "car-m4"], [7, "نيسان GT-R", "car-gtr"], [14, "بورش 911", "car-911"], [30, "فيراري", "car-ferrari"]];
 // Cups for right answers in a row.
@@ -599,8 +598,17 @@ async function setReminder(minutes) {
   redrawPush();
 }
 
+// How far the student got: answered questions fill the bar, and a finished section or chapter turns green.
+const doneBar = (done, total) => `<div class="bar chapter-bar ${total && done >= total ? "fin" : ""}"><i style="width:${total ? 100 * done / total : 0}%"></i></div>`;
+function sectionRows(topics) {
+  return topics.map((t) => { const fin = t.done >= t.total;
+    return `<div class="section ${fin ? "fin" : ""}"><div class="row"><span class="grow">${esc(shortLesson(t.lesson))}</span><b>${fin ? "✓ " : ""}${num(t.done)} من ${num(t.total)}</b></div>
+      ${doneBar(t.done, t.total)}</div>`; }).join("");
+}
+
 async function viewHome() {
   const me = state.me;
+  if (state.showNumbers) state.topicList = await api("/api/topics");
   const pct = Math.min(100, Math.round(100 * me.today_answers / me.daily_goal));
   const titles = me.chapters.filter((c) => c.holds_title);
   // Today's goal in plain words: what it is, how far the student is, and what reaching it gives.
@@ -620,13 +628,16 @@ async function viewHome() {
       <div class="stat">${ic("cone")}<b>${num(me.mistakes)}</b><span>في أخطائي</span></div>
     </div>
     <div class="card"><h3>${ic("track")}حلبات الأبواب</h3>${me.chapters.map((c) => {
-      const p = c.total ? Math.round(100 * c.correct / c.total) : 0;
-      return `<div class="chapter ${c.locked ? "shut" : ""}">
-        <div class="row">${ic(chapterTrack(c.id), "sm")}<span class="grow">${esc(c.name)}</span><b>${num(p)}٪</b></div>
-        ${track(p)}
-        <div class="row wrap"><span class="muted grow">${num(c.correct)} من ${num(c.total)} سؤال${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
+      const topics = (state.topicList.find((x) => x.id === c.id) || { topics: [] }).topics;
+      const done = topics.reduce((n, t) => n + t.done, 0), right = topics.reduce((n, t) => n + t.solved, 0);
+      const finished = topics.filter((t) => t.done >= t.total).length, fin = c.total && done >= c.total;
+      return `<div class="chapter ${c.locked ? "shut" : ""} ${fin ? "fin" : ""}">
+        <div class="row">${ic(chapterTrack(c.id), "sm")}<span class="grow">${esc(c.name)}</span><b>${fin ? "✓ " : ""}${num(done)} من ${num(c.total)}</b></div>
+        ${doneBar(done, c.total)}
+        <details class="sections" data-sections="${c.id}" ${state.openSections.has(c.id) ? "open" : ""}><summary>الأقسام: خلصت ${num(finished)} من ${num(topics.length)}</summary>${sectionRows(topics)}</details>
+        <div class="row wrap"><span class="muted grow">صح ${num(right)}${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
         ${c.locked ? `<span class="chip shut-chip"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>مقفول</span>`
-          : `<button class="btn small ghost" data-go="play" data-chapter="${c.id}">${c.correct || c.mistakes ? "يلا نكمل حل" : "ابدأ حل"}</button>`}</div></div>`;
+          : `<button class="btn small ghost" data-go="play" data-chapter="${c.id}">${done ? "يلا نكمل حل" : "ابدأ حل"}</button>`}</div></div>`;
     }).join("")}</div>`;
   app.innerHTML = `
     <div class="card hero driver">
@@ -1403,6 +1414,12 @@ function startPlay(source, saved = null, timed = false) {
   warmSounds();
   loadQuestion().catch(fail);
 }
+
+// Remember which chapters have their sections open, so coming back to the page finds them the same.
+app.addEventListener("toggle", (e) => {
+  const id = Number(e.target.dataset.sections);
+  if (id) state.openSections[e.target.open ? "add" : "delete"](id);
+}, true);
 
 const VIEWS = { home: viewHome, play: viewPlay, mistakes: viewMistakes, boards: viewBoards, notifications: viewNotifications, teacher: viewTeacher };
 
