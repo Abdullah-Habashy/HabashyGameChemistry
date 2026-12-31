@@ -4,7 +4,7 @@ import threading
 import time
 from datetime import timedelta
 
-from . import camp, config
+from . import camp, config, fuel
 from .game import GameError, current_streak
 from .timeutil import day_key, month_key, period_keys, previous_months, today, week_key, week_start
 
@@ -245,6 +245,7 @@ def profile(conn, user) -> dict:
         "rank_week": my_rank(conn, "w", keys["w"], uid),
         "camp": camp.view(conn, user),
         "dev_today": user["dev_today"],
+        "fuel": fuel.view(conn, user),
         "timed_seconds": config.TIMED_SECONDS,
         "timed_points": config.TIMED_POINTS,
         "next_streak_badge": next((m for m in sorted(config.STREAK_MILESTONES) if m > current_streak(user)), None),
@@ -342,8 +343,9 @@ def teacher_goal(conn) -> dict:
         "WHERE u.role IN ('student', 'guest') AND u.last_goal_day = ? ORDER BY u.name, u.id LIMIT 3000",
         (day,),
     ).fetchall()
+    lines = fuel.for_users(conn, [r["id"] for r in rows])
     people = [{
-        "id": r["id"], "name": r["name"], "guest": r["role"] == "guest",
+        "id": r["id"], "name": r["name"], "guest": r["role"] == "guest", "fuel": lines.get(r["id"], []),
         "phone": "" if r["role"] == "guest" else r["phone"],
         "won": "" if not r["won_day"] else ("today" if r["won_day"] == day else "before"),
     } for r in rows]
@@ -379,8 +381,9 @@ def teacher_streaks(conn, minimum: int = 3) -> list[dict]:
     d = today()
     alive = (day_key(d), day_key(d - timedelta(days=1)))
     rows = conn.execute(
-        "SELECT name, phone, streak, best_streak, last_goal_day FROM users WHERE role='student' "
+        "SELECT id, name, phone, streak, best_streak, last_goal_day FROM users WHERE role='student' "
         "AND streak >= ? AND last_goal_day IN (?, ?) ORDER BY streak DESC, id LIMIT 200",
         (minimum, *alive),
     ).fetchall()
-    return [dict(r) for r in rows]
+    lines = fuel.for_users(conn, [r["id"] for r in rows])
+    return [dict(r) | {"fuel": lines.get(r["id"], [])} for r in rows]

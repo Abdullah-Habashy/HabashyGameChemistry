@@ -48,6 +48,20 @@ EXAM_SIZES = (10, 20, 30)
 CAMP_ON = os.environ.get("HG_CAMP", "1") == "1"
 CAMP_TODAY = os.environ.get("HG_CAMP_TODAY", "")
 
+# Reserve fuel: lines a student writes to remind themselves why they study (server/fuel.py).
+# FUEL_PRESETS are the ready-made choices on its screen: change, add or remove lines here, then
+# restart the server. A student keeps at most FUEL_MAX lines of FUEL_CHARS characters each, and
+# sees one after FUEL_WRONG_RUN wrong answers in a row.
+FUEL_PRESETS = (
+    "أنا عايز أفرّح ماما",
+    "أنا عايز أدخل طب",
+    "أنا عايز أبقى مهندس كهربا",
+    "أنت تقدر",
+)
+FUEL_MAX = 3
+FUEL_CHARS = 80
+FUEL_WRONG_RUN = 3
+
 SESSION_DAYS = 30
 BOARD_SIZE = 50
 BOARD_CACHE_SECONDS = 20

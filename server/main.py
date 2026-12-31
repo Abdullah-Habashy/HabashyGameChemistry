@@ -7,7 +7,7 @@ from fastapi import Body, Cookie, Depends, FastAPI, HTTPException, Query, Respon
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, boards, camp, config, db, game, push
+from . import auth, boards, camp, config, db, fuel, game, push
 from .timeutil import day_key, now_ts, today
 
 COOKIE = "hg_session"
@@ -56,6 +56,7 @@ def teacher(user=Depends(current_user)):
 @app.exception_handler(game.GameError)
 @app.exception_handler(push.PushError)
 @app.exception_handler(camp.CampError)
+@app.exception_handler(fuel.FuelError)
 async def user_error(_request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=400)
 
@@ -129,7 +130,25 @@ def dev(data: dict = Body(...), user=Depends(current_user), conn=Depends(get_con
     """Developer link: a trial date and a fresh batch choice, for the caller's own account."""
     pretend = data.get("today")
     camp.dev_set(conn, user["id"], data.get("key", ""), None if pretend is None else str(pretend), bool(data.get("reset_batch")))
+    if data.get("reset_fuel"):  # the key was checked just above
+        fuel.reset(conn, user["id"])
     return {"ok": True}
+
+
+@app.post("/api/fuel")
+def fuel_save(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    return {"phrases": fuel.save(conn, user, data.get("phrases"))}
+
+
+@app.post("/api/fuel/skip")
+def fuel_skip(user=Depends(student), conn=Depends(get_conn)):
+    fuel.skip(conn, user["id"])
+    return {"ok": True}
+
+
+@app.post("/api/fuel/show")
+def fuel_show(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    return {"text": fuel.show(conn, user, str(data.get("moment", "")))}
 
 
 @app.get("/api/notifications")
@@ -341,7 +360,9 @@ def teacher_chapter_lock(chapter_id: int, data: dict = Body(...), _user=Depends(
 def teacher_students(q: str = Query(default=""), _user=Depends(teacher), conn=Depends(get_conn)):
     if len(q.strip()) < 2:
         raise HTTPException(400, "اكتب حرفين على الأقل من اسم الطالب أو رقمين من موبايله.")
-    return camp.find_students(conn, q)
+    rows = camp.find_students(conn, q)
+    lines = fuel.for_users(conn, [r["id"] for r in rows])
+    return [r | {"fuel": lines.get(r["id"], [])} for r in rows]
 
 
 @app.post("/api/teacher/students/{student_id}/batch")

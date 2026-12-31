@@ -443,6 +443,14 @@ body { padding-bottom: 0; }
 .camp-day.fin .camp-n { background: var(--ok, #2ecc71); color: #06210f; }
 .pick.shut { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
 .pick .opens { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: .78em; }
+#fuel-pop { position: fixed; inset: 0; z-index: 60; background: rgba(4,7,20,.82); display: grid; place-items: center; padding: 22px; cursor: pointer; }
+.fuel-card { background: var(--card); border-radius: var(--radius); padding: 24px 20px; width: 100%; max-width: 420px; text-align: center; box-shadow: 0 0 0 1px var(--gold), 0 0 28px rgba(255,216,74,.22); }
+.fuel-card p { font-size: 1.45rem; font-weight: 700; line-height: 1.7; margin: 0 0 10px; color: #fff; overflow-wrap: anywhere; }
+.fuel-card small { color: var(--gold); font-weight: 700; }
+.fuel-line { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 8px; border: 1px solid var(--gold); border-radius: 12px; overflow-wrap: anywhere; }
+.fuel-say { display: block; color: var(--gold); margin: 6px 0 0; overflow-wrap: anywhere; }
+p.fuel-say { font-size: 1.05rem; font-weight: 700; }
+.fuel-edit .btn.big { margin-top: 12px; } .fuel-later { display: block; margin: 12px auto 0; }
 .winner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--gold, #f5c542); border-radius: 12px; }
 .winner .grow { display: grid; gap: 2px; }
 .winner b { font-size: 1.25rem; }

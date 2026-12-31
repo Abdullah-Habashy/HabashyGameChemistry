@@ -172,6 +172,14 @@ CREATE TABLE IF NOT EXISTS broadcasts (
     students INTEGER NOT NULL DEFAULT 0,
     devices INTEGER
 );
+-- Reserve fuel: a student's own lines about why they study (server/fuel.py).
+CREATE TABLE IF NOT EXISTS fuel (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    ts INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_fuel_user ON fuel(user_id);
 -- The daily prize for students who finished the day's goal: a student wins it once.
 CREATE TABLE IF NOT EXISTS prize_winners (
     user_id INTEGER PRIMARY KEY,
@@ -215,6 +223,13 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN batch TEXT NOT NULL DEFAULT ''")
         if "dev_today" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
             conn.execute("ALTER TABLE users ADD COLUMN dev_today TEXT NOT NULL DEFAULT ''")
+        user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+        if "fuel_asked" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN fuel_asked INTEGER NOT NULL DEFAULT 0")
+        if "fuel_turn" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN fuel_turn INTEGER NOT NULL DEFAULT 0")
+        if "fuel_day" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN fuel_day TEXT NOT NULL DEFAULT ''")
         if conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0:
             added = import_questions(conn, config.SEED_PATH)
             print(f"Database was empty: imported {added} sample questions from {config.SEED_PATH.name}")

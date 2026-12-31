@@ -346,6 +346,7 @@ async function go(view) {
     if (view !== "play-run") await refreshMe();
     drawShell(); drawDevBar();
     if (needsBatch()) return viewBatch();
+    if (needsFuel()) return viewFuel();
     await VIEWS[view]();
   } catch (e) { if (state.me) { app.innerHTML = `<div class="error">${esc(e.message)}</div>`; } }
 }
@@ -378,11 +379,61 @@ function drawDevBar() {
     <input type="date" id="dev-date" value="${esc(t)}"><button class="btn small" data-action="devDate">اعتبره النهارده</button>
     ${t ? `<button class="btn small ghost" data-action="devReal">التاريخ الحقيقي</button>` : ""}
     <button class="btn small ghost" data-action="devBatch">اختار الدفعة من جديد</button>
+    ${state.me.fuel ? `<button class="btn small ghost" data-action="devFuelShow">ورّيني جملة البنزين</button><button class="btn small ghost" data-action="devFuelReset">رجّع شاشة البنزين</button>` : ""}
     <button class="link" data-action="devOff">اقفل الوضع</button>`;
 }
 async function devCall(body) {
   try { await api("/api/dev", { key: devKey(), ...body }); await go(rootView()); } catch (e) { fail(e); }
 }
+
+// ---------------------------------------------------------------- reserve fuel: the student's own lines
+// Up to three lines the student writes about why they study. They come back as a quiet card at three
+// moments: the day's first visit to the play page, a run of wrong answers, and pressing pause.
+const needsFuel = () => Boolean(state.me && state.me.fuel && !state.me.fuel.asked);
+const oneLine = (s) => String(s || "").trim().replace(/\s+/g, " ");
+// The first screen (asked once, "بعدين" skips it) and the editor opened from "بياناتي" are the same card.
+function viewFuel() {
+  const f = state.me.fuel, first = !f.asked;
+  if (!state.fuelDraft) state.fuelDraft = [...f.phrases];
+  const d = state.fuelDraft, full = d.length >= f.max;
+  app.innerHTML = `<div class="card fuel-edit"><h2>حط شوية بنزين احتياطي في الشنطة</h2>
+    <p class="muted">اكتب لنفسك جملة تفكّرك إنت بتذاكر ليه.</p>
+    <div class="picks">${f.presets.map((t) => pick("fuelPreset", t, esc(t), d.includes(t), full && !d.includes(t) ? "disabled" : "")).join("")}</div>
+    <div class="row"><input type="text" id="fuel-text" class="grow" maxlength="${f.chars}" placeholder="جملتك، وممكن تبقى آية" autocomplete="off" ${full ? "disabled" : ""}>
+      <button class="btn small" data-action="fuelAdd" ${full ? "disabled" : ""}>زوّد</button></div>
+    <p class="note">الجملة دي ليك، والدكتور بس اللي ممكن يشوفها.</p>
+    ${d.map((t, i) => `<div class="fuel-line"><span class="grow">«${esc(t)}»</span><button class="link" data-action="fuelDrop" data-i="${i}" title="امسح الجملة">✕</button></div>`).join("")}
+    <p class="muted">${num(d.length)} من ${num(f.max)} جمل · كل جملة لحد ${num(f.chars)} حرف</p>
+    <button class="btn big block" data-action="fuelSave" ${first && !d.length ? "disabled" : ""} id="fuel-save">${first ? "حطهم في الشنطة" : "حفظ"}</button>
+    <button class="link fuel-later" data-action="${first ? "fuelSkip" : "fuelCancel"}">${first ? "بعدين" : "إلغاء"}</button></div>`;
+  // Typing a line is enough to save it: the student does not have to press "زوّد" first.
+  const inp = $("#fuel-text"); if (inp) inp.oninput = () => { $("#fuel-save").disabled = first && !d.length && !oneLine(inp.value); };
+}
+function fuelHome() {
+  const f = state.me.fuel;
+  if (!f) return "";
+  return `<div class="card"><div class="row"><h3 class="grow">${ic("pitstop")}البنزين الاحتياطي</h3><button class="btn small ghost" data-action="fuelEdit">${f.phrases.length ? "عدّل" : "اكتب جملة"}</button></div>
+    ${f.phrases.length ? f.phrases.map((t) => `<p class="fuel-say">«${esc(t)}»</p>`).join("") : `<p class="muted">لسه ما كتبتش جملة تفكّرك إنت بتذاكر ليه.</p>`}
+    <p class="note">الجمل دي ليك، والدكتور بس اللي ممكن يشوفها.</p></div>`;
+}
+// The card itself: the line in quotes, no sound, gone with one tap. `then` runs after it closes, or at once when there is no line.
+function fuelPop(text, then) {
+  const el = document.createElement("div");
+  el.id = "fuel-pop";
+  el.innerHTML = `<div class="fuel-card"><p>«${esc(text)}»</p><small>إنت اللي كاتبها</small></div>`;
+  el.onclick = () => { el.remove(); if (then) then(); };
+  document.body.append(el);
+}
+function showFuel(moment, then) {
+  const f = state.me && state.me.fuel;
+  if (!f || !f.phrases.length || $("#fuel-pop")) { if (then) then(); return; }
+  api("/api/fuel/show", { moment }).then((r) => { if (r.text) fuelPop(r.text, then); else if (then) then(); }).catch(() => { if (then) then(); });
+}
+function fuelDay() {
+  const f = state.me.fuel;
+  if (f && f.first_today && f.phrases.length) { f.first_today = false; showFuel("day"); }
+}
+const fuelSay = (list) => (list || []).map((t) => `<small class="fuel-say">«${esc(t)}»</small>`).join("");
 
 // ---------------------------------------------------------------- the camp: batch choice and the 30-day plan
 const LOCK_IC = `<svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
@@ -564,6 +615,7 @@ async function viewHome() {
       <div class="progress goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${me.daily_goal}" aria-valuenow="${Math.min(me.today_answers, me.daily_goal)}"><i style="width:${pct}%"></i></div>
       <p class="muted">${goalText}${streakHint}</p>
     </div>
+    ${fuelHome()}
     ${campTable()}
     ${me.role === "guest" ? `<div class="card"><p>أنت داخل كزائر: مش بتظهر في لوحة الشرف ومش بتكسب ألقاب، ولو خرجت تقدّمك بيضيع.</p>
       <button class="btn block" data-action="authTab" data-tab="register">اعمل حساب واحفظ تقدّمك</button></div>` : ""}
@@ -647,6 +699,7 @@ function pauseCard(p) {
 }
 
 async function viewPlay() {
+  fuelDay();
   const paused = loadPause();
   app.innerHTML = `${paused ? pauseCard(paused) : ""}${campLine()}
     <div class="card"><h2>${ic("track")}اختر الحلبة</h2><div id="play-picks"></div>
@@ -941,7 +994,7 @@ async function viewTeacher() {
         <p class="muted">كل دفعة بتفتح لطلبتها جزئيات يومها. قفل الباب من الكارت اللي فوق بيقفله على كل الدفعات.</p>
         ${o.camp.map((b) => `<div class="row lock-row"><span class="grow">${esc(b.label)}${b.id ? ` <small class="muted">· ${b.day ? "اليوم " + num(b.day) + " من ٣٠" : "لسه ما بدأتش"}</small>` : ""}</span><b>${num(b.students)} طالب</b></div>`).join("")}
         <h3>تغيير دفعة طالب</h3>
-        <div class="row"><input id="st-q" class="grow" placeholder="اسم الطالب أو رقم موبايله" autocomplete="off"><button class="btn small" data-action="findStudent">بحث</button></div>
+        <div class="row"><input type="text" id="st-q" class="grow" placeholder="اسم الطالب أو رقم موبايله" autocomplete="off"><button class="btn small" data-action="findStudent">بحث</button></div>
         <div id="st-list"></div></div>`}
       <div class="card"><h3>مستوى الطلاب في كل باب</h3><table><tr><th>الباب</th><th>الأسئلة</th><th>أول محاولة</th><th>نسبة الصح</th></tr>
       ${o.chapters.map((c) => `<tr><td>${esc(c.name)}</td><td>${num(c.questions)}</td><td>${num(c.attempts)}</td><td>${c.percent === null ? "—" : num(c.percent) + "٪"}</td></tr>`).join("")}</table></div>`;
@@ -990,13 +1043,13 @@ async function viewTeacher() {
       <p class="muted">${g.can_pick ? `السحب على ${num(g.can_pick)} طالب: خلّصوا هدف النهارده بحساب مسجّل وما كسبوش قبل كده.` : "مفيش حد يتسحب عليه دلوقتي."}</p></div>
       <div class="card"><h3>اللي خلّصوا هدف النهارده (${num(g.rows.length)})</h3>` +
       (g.rows.length ? `<table><tr><th>الطالب</th><th>الموبايل</th><th></th></tr>${g.rows.map((p) =>
-        `<tr><td>${esc(p.name)}</td><td>${phone(p)}</td><td>${p.won === "today" ? `<span class="chip gold">فايز النهارده</span>` : p.won ? `<span class="chip">كسب قبل كده</span>` : ""}</td></tr>`).join("")}</table>`
+        `<tr><td>${esc(p.name)}${fuelSay(p.fuel)}</td><td>${phone(p)}</td><td>${p.won === "today" ? `<span class="chip gold">فايز النهارده</span>` : p.won ? `<span class="chip">كسب قبل كده</span>` : ""}</td></tr>`).join("")}</table>`
         : `<div class="empty">لسه محدش خلّص هدف النهارده.</div>`) + `</div>`;
   } else {
     const rows = await api("/api/teacher/streaks");
     body = `<p class="muted">الطلاب اللي مكمّلين ٣ أيام متتالية أو أكتر — المرشحون لجوائز الالتزام.</p><div class="card">` +
       (rows.length ? `<table><tr><th>الطالب</th><th>الموبايل</th><th>أيام متتالية دلوقتي</th><th>أعلى رقم وصله</th></tr>${rows.map((r) =>
-        `<tr><td>${esc(r.name)}</td><td dir="ltr">${esc(r.phone)}</td><td>${num(r.streak)}${carTag(Math.max(0, ...CARS.map((c) => c[0]).filter((d) => d <= r.best_streak)))}</td><td>${num(r.best_streak)}</td></tr>`).join("")}</table>`
+        `<tr><td>${esc(r.name)}${fuelSay(r.fuel)}</td><td dir="ltr">${esc(r.phone)}</td><td>${num(r.streak)}${carTag(Math.max(0, ...CARS.map((c) => c[0]).filter((d) => d <= r.best_streak)))}</td><td>${num(r.best_streak)}</td></tr>`).join("")}</table>`
         : `<div class="empty">لسه مفيش طالب وصل 3 أيام متتالية.</div>`) + `</div>`;
   }
   app.innerHTML = pageHead("mechanic", "غرفة المدرس", "متابعة الطلاب وبنك الأسئلة") + `<div class="tabs">${TEACHER_TABS.map(([k, label]) => `<button class="${k === t ? "on" : ""}" data-action="teacherTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
@@ -1122,6 +1175,24 @@ const ACTIONS = {
   devDate: () => { const v = $("#dev-date").value; if (!v) return toast("اختار تاريخ الأول.", "bad"); devCall({ today: v }); },
   devReal: () => devCall({ today: "" }),
   devBatch: () => devCall({ reset_batch: true }),
+  devFuelShow: () => (state.me.fuel.phrases.length ? showFuel("dev") : toast("مفيش جمل على الحساب ده. اكتب جملة من «بياناتي» الأول.", "bad")),
+  devFuelReset: () => { state.fuelDraft = null; devCall({ reset_fuel: true }); },
+  fuelPreset: (el) => { const d = state.fuelDraft, i = d.indexOf(el.dataset.v); if (i >= 0) d.splice(i, 1); else d.push(el.dataset.v); viewFuel(); },
+  fuelAdd: () => { const t = oneLine($("#fuel-text").value); if (!t) return toast("اكتب الجملة الأول.", "bad"); if (!state.fuelDraft.includes(t)) state.fuelDraft.push(t); viewFuel(); },
+  fuelDrop: (el) => { state.fuelDraft.splice(Number(el.dataset.i), 1); viewFuel(); },
+  fuelEdit: () => { state.fuelDraft = null; viewFuel(); window.scrollTo(0, 0); },
+  fuelCancel: () => { state.fuelDraft = null; go("home"); },
+  fuelSkip: async () => { try { await api("/api/fuel/skip", {}); state.fuelDraft = null; await go(rootView()); } catch (e) { fail(e); } },
+  fuelSave: async () => {
+    const list = [...state.fuelDraft], typed = oneLine(($("#fuel-text") || {}).value), first = !state.me.fuel.asked;
+    if (typed && !list.includes(typed)) list.push(typed);
+    try {
+      await api("/api/fuel", { phrases: list });
+      state.fuelDraft = null;
+      toast(list.length ? "اتحطوا في الشنطة." : "الشنطة فاضية دلوقتي.", "ok");
+      await go(first ? rootView() : "home");
+    } catch (e) { fail(e); }
+  },
   devOff: async () => { await devCall({ today: "" }); localStorage.removeItem(DEV_STORE); drawDevBar(); toast("اتقفل وضع المطوّر على الجهاز ده."); },
   pickBatch: (el) => { state.batchPick = el.dataset.v; viewBatch(); },
   confirmBatch: async (el) => {
@@ -1133,7 +1204,7 @@ const ACTIONS = {
     try {
       const rows = await api("/api/teacher/students?q=" + encodeURIComponent($("#st-q").value));
       state.batchList = state.batchList || (await api("/api/teacher/overview")).camp.filter((b) => b.id);
-      box.innerHTML = rows.length ? rows.map((s) => `<div class="st-row"><div><b>${esc(s.name)}</b> <small class="muted" dir="ltr">${esc(s.phone || "")}</small><small class="muted"> · ${esc(s.batch_label)}</small></div>
+      box.innerHTML = rows.length ? rows.map((s) => `<div class="st-row"><div><b>${esc(s.name)}</b> <small class="muted" dir="ltr">${esc(s.phone || "")}</small><small class="muted"> · ${esc(s.batch_label)}</small>${fuelSay(s.fuel)}</div>
         <div class="picks three">${state.batchList.map((b) => pick("setBatch", b.id, esc(b.label), b.id === s.batch, `data-id="${s.id}"`)).join("")}</div></div>`).join("")
         : `<p class="muted">مفيش طالب بالاسم أو الرقم ده.</p>`;
     } catch (e) { fail(e); }
@@ -1164,6 +1235,8 @@ const ACTIONS = {
       p.fastNow = Boolean(p.timed && r.correct && (!p.bestMs || took < p.bestMs));
       if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
       p.log.push(p.fastNow ? "fast" : r.correct ? "ok" : "no");
+      p.wrongRun = r.correct ? 0 : (p.wrongRun || 0) + 1;
+      if (state.me.fuel && p.wrongRun >= state.me.fuel.wrong_run) { p.wrongRun = 0; showFuel("wrong"); }
       if (r.correct) playChime(r.combo); else if (p.chosen !== -1) sfx("honk", 0.07);
       if (gearOf(r.combo) > gearOf(before)) sfx("shift", 0.35);
       if (p.log.length % LAP === 0) {
@@ -1197,7 +1270,8 @@ const ACTIONS = {
   toggleMTopic: (el) => { const k = el.dataset.v; if (!state.mOff.delete(k)) state.mOff.add(k); drawMistakes(false); },
   mAll: () => { state.mOff.clear(); drawMistakes(false); },
   mNone: () => { for (const m of mistakeScope().inChapters) state.mOff.add(topicKey(m.chapter_id, m.lesson)); drawMistakes(false); },
-  pause: () => { holdAuto(); modal(`<h3>هكمّل بعد…</h3><div class="picks col">${[["soon", "ما أعمل حاجة وأرجع على طول"], ["tomorrow", "بكره"], ["video", "ما أشوف الفيديو تاني الأول"], ["mirrors", "ما أعدّل المرايات بس"]].map(([why, label]) =>
+  pause: () => { holdAuto(); showFuel("pause", ACTIONS.pauseMenu); },
+  pauseMenu: () => { modal(`<h3>هكمّل بعد…</h3><div class="picks col">${[["soon", "ما أعمل حاجة وأرجع على طول"], ["tomorrow", "بكره"], ["video", "ما أشوف الفيديو تاني الأول"], ["mirrors", "ما أعدّل المرايات بس"]].map(([why, label]) =>
     `<button class="btn ghost block" data-action="setPause" data-v="${why}">${label}</button>`).join("")}</div>
     <p class="muted" style="margin:10px 0 0">أو فكّرني بعد:</p>
     <div class="picks three">${REMIND.map(([m, label]) => `<button class="btn ghost" data-action="setPause" data-v="timer" data-min="${m}">${label}</button>`).join("")}</div>
@@ -1311,6 +1385,7 @@ function startPlay(source, saved = null, timed = false) {
 const VIEWS = { home: viewHome, play: viewPlay, mistakes: viewMistakes, boards: viewBoards, notifications: viewNotifications, teacher: viewTeacher };
 
 async function start() {
+  state.fuelDraft = null;
   try { await refreshMe(); } catch (e) { return showAuth(); }
   await syncPush();
   go(state.me.role === "teacher" ? "teacher" : "play");

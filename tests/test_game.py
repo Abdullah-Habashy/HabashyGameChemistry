@@ -14,7 +14,7 @@ os.environ["HG_CAMP"] = "0"  # the camp schedule has its own tests, which switch
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server import auth, boards, camp, config, db, game, push  # noqa: E402
+from server import auth, boards, camp, config, db, fuel, game, push  # noqa: E402
 from server.main import app  # noqa: E402
 
 DAY = 86400
@@ -466,6 +466,77 @@ def test_daily_prize_draw_picks_each_registered_finisher_once(conn):
     assert boards.teacher_goal(conn)["can_pick"] == 0
     with pytest.raises(game.GameError):
         boards.pick_winner(conn)
+
+
+def test_reserve_fuel_lines_take_turns_and_stay_private(conn):
+    make_user(conn, 99, role="teacher")
+    mine = ["علشان أشوف فرحة أهلي", "وقل رب زدني علما"]
+    with TestClient(app) as client:
+        assert client.post("/api/register", json={"name": "علي حسن", "phone": "01012345678", "password": "secret1"}).status_code == 200
+        f = client.get("/api/me").json()["fuel"]
+        assert f["asked"] is False and f["phrases"] == [] and f["presets"] == list(config.FUEL_PRESETS)
+        assert (f["max"], f["chars"]) == (3, 80)
+        long = client.post("/api/fuel", json={"phrases": ["س" * (config.FUEL_CHARS + 1)]})
+        assert long.status_code == 400 and "81 حرف" in long.json()["detail"]
+        many = client.post("/api/fuel", json={"phrases": ["واحد", "اتنين", "تلاتة", "أربعة"]})
+        assert many.status_code == 400 and "3 جمل" in many.json()["detail"]
+        assert client.get("/api/me").json()["fuel"]["asked"] is False  # a refused save changes nothing
+        # Spaces are tidied, a repeat and an empty line are dropped; a line of exactly 80 characters is fine.
+        saved = client.post("/api/fuel", json={"phrases": ["  علشان أشوف   فرحة أهلي ", "وقل رب زدني علما", "وقل رب زدني علما", ""]}).json()
+        assert saved["phrases"] == mine
+        assert client.post("/api/fuel", json={"phrases": mine + ["س" * config.FUEL_CHARS]}).status_code == 200
+        assert client.post("/api/fuel", json={"phrases": mine}).json()["phrases"] == mine
+        f = client.get("/api/me").json()["fuel"]
+        assert f["asked"] and f["phrases"] == mine and f["first_today"] is False  # just written: no card right after
+
+        def show(moment):
+            return client.post("/api/fuel/show", json={"moment": moment}).json()["text"]
+        assert show("day") == ""
+        assert [show("wrong"), show("pause"), show("wrong")] == [mine[0], mine[1], mine[0]]  # one line at a time, in turn
+        assert client.post("/api/fuel/show", json={"moment": "later"}).status_code == 400
+        conn.execute("UPDATE users SET fuel_day='2000-01-01' WHERE phone='01012345678'")
+        assert client.get("/api/me").json()["fuel"]["first_today"] is True
+        assert show("day") == mine[1] and show("day") == ""  # once a day
+
+        # On the boards the student's name shows, the lines never do.
+        q = client.post("/api/question/next", json={"chapter_id": 1, "source": "new"}).json()["question"]
+        real = conn.execute("SELECT correct FROM questions WHERE id=?", (q["id"],)).fetchone()["correct"]
+        client.post("/api/answer", json={"question_id": q["id"], "choice": real})
+        boards.clear_cache()
+        for path in ("period/d", "period/a", "accuracy", "combo", "titles", "hall"):
+            body = json.dumps(client.get(f"/api/board/{path}").json(), ensure_ascii=False)
+            assert "فرحة أهلي" not in body and "وقل رب زدني علما" not in body, path
+        assert "علي حسن" in json.dumps(client.get("/api/board/period/d").json(), ensure_ascii=False)
+
+        # Another student gets none of it, and cannot open the teacher's lists.
+        client.cookies.clear()
+        assert client.post("/api/register", json={"name": "منى سعيد", "phone": "01012345679", "password": "secret1"}).status_code == 200
+        other = client.get("/api/me").json()
+        assert other["fuel"]["phrases"] == [] and "فرحة أهلي" not in json.dumps(other, ensure_ascii=False)
+        assert show("wrong") == ""
+        assert client.get("/api/teacher/students?q=علي").status_code == 403
+        assert client.post("/api/fuel/skip", json={}).json() == {"ok": True}  # "later": not asked again, nothing kept
+        skipped = client.get("/api/me").json()["fuel"]
+        assert skipped["asked"] and skipped["phrases"] == []
+
+        # The teacher reads the lines beside the student's name, and has none of their own.
+        client.cookies.clear()
+        assert client.post("/api/login", json={"phone": "01000000099", "password": "secret1"}).status_code == 200
+        assert client.get("/api/me").json()["fuel"] is None
+        assert client.post("/api/fuel", json={"phrases": ["x"]}).status_code == 403
+        found = client.get("/api/teacher/students?q=علي").json()
+        assert [s["fuel"] for s in found if s["name"] == "علي حسن"] == [mine]
+        day = boards.day_key(boards.today())
+        conn.execute("UPDATE users SET last_goal_day=?, streak=5, best_streak=5 WHERE phone='01012345678'", (day,))
+        assert client.get("/api/teacher/goal").json()["rows"][0]["fuel"] == mine
+        assert client.get("/api/teacher/streaks").json()[0]["fuel"] == mine
+
+    # Removing every line empties the bag; the developer's reset brings the first screen back.
+    ali = conn.execute("SELECT * FROM users WHERE phone='01012345678'").fetchone()
+    assert fuel.save(conn, ali, []) == [] and fuel.phrases(conn, ali["id"]) == []
+    fuel.reset(conn, ali["id"])
+    ali = conn.execute("SELECT * FROM users WHERE id=?", (ali["id"],)).fetchone()
+    assert fuel.view(conn, ali)["asked"] is False and fuel.view(conn, ali)["first_today"] is True
 
 
 @pytest.fixture()
