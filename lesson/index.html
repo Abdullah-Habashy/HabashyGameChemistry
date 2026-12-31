@@ -3,11 +3,11 @@
 <style>
 *{box-sizing:border-box} body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1026;color:#fff;font:600 18px/1.7 "IBM Plex Sans Arabic",Tahoma,sans-serif;text-align:center;padding:20px}
 main{width:100%;max-width:420px} h1{margin:0 0 6px;font-size:30px} p{margin:0 0 22px;color:#aeb8dc;font-weight:400}
-a{display:block;padding:15px;border-radius:14px;text-decoration:none;margin-top:12px;color:#0b1026;background:#c6ff3d} a.g{background:none;color:#c6ff3d;border:1px solid #c6ff3d}
+a{display:block;padding:15px;border-radius:14px;text-decoration:none;margin-top:12px;color:#0b1026;background:#c6ff3d} a.g{background:none;color:#aeb8dc;font-size:15px;font-weight:400;text-decoration:underline;padding:10px}
 #bad{color:#ffd166}
 </style></head><body><main>
 <h1>حلبة الكيمياء</h1><p id="hi">حل أسئلة، اتقدّم في الترتيب، واكسب لقب الباب.</p>
-<div id="go" hidden><a id="here" href="#">ادخل الحلبة</a><a id="full" class="g" href="#" target="_blank" rel="noopener">افتحها في صفحة كاملة</a></div>
+<div id="go" hidden><a id="full" href="#" target="_blank" rel="noopener">ادخل الحلبة</a><a id="here" class="g" href="#">ما فتحتش؟ ادخل من هنا</a></div>
 <p id="bad" hidden></p></main>
 <script>
 (function(){
@@ -15,6 +15,7 @@ a{display:block;padding:15px;border-radius:14px;text-decoration:none;margin-top:
   var $=function(id){return document.getElementById(id);};
   function find(){ var w=window; for(var i=0;i<8;i++){ try{ if(w.API) return {a:w.API,v:1}; if(w.API_1484_11) return {a:w.API_1484_11,v:2}; }catch(e){ return null; } if(w.parent===w) break; w=w.parent; } return null; }
   function stop(text){ $("bad").textContent=text; $("bad").hidden=false; }
+  // The full page is the way in. Some phones and in-app browsers refuse a new tab, so the small line opens it in place.
   // This page's own address is signed by the platform: the app checks it to know who the student is.
   var pass=(location.pathname.match(/\/scorm\/([^\/]+)\//)||[])[1], api=find(), name="", tries=0;
   if(!pass) return stop("الدرس ده بيشتغل من جوه المنصة بس.");
