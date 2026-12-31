@@ -774,3 +774,22 @@ def test_same_tap_sent_twice_counts_once(conn, lesson):
     assert client.post("/api/answer", json=body).json()["repeat"] is True
     assert conn.execute("SELECT COUNT(*) FROM attempts").fetchone()[0] == 1
     assert client.post("/api/answer", json=body | {"tag": "7-2"}).json()["today_answers"] == 2
+
+
+def test_platform_student_adds_a_phone_the_teacher_sees(conn, lesson):
+    client = TestClient(app)
+    client.post("/api/register", json={"name": "علي حسن", "phone": "01012345678", "password": "secret1"})
+    assert client.get("/api/me").json()["phone"] == "01012345678"
+    refused = client.post("/api/phone", json={"phone": "01099999999"})
+    assert refused.status_code == 400 and "رقم الدخول" in refused.json()["detail"]
+
+    student = TestClient(app)
+    student.post("/api/platform/enter", json={"pass": lesson_pass(), "name": "أحمد علي"})
+    assert student.get("/api/me").json()["phone"] == ""
+    assert student.post("/api/phone", json={"phone": "0123"}).status_code == 400
+    # Arabic digits are fine, and a number another account signs in with is not taken from it.
+    assert student.post("/api/phone", json={"phone": "٠١٠١٢٣٤٥٦٧٨"}).json() == {"phone": "01012345678"}
+    student.post("/api/platform/enter", json={"pass": lesson_pass(), "name": "أحمد علي"})
+    assert student.get("/api/me").json()["phone"] == "01012345678"
+    assert client.post("/api/login", json={"phone": "01012345678", "password": "secret1"}).status_code == 200
+    assert {s["name"] for s in camp.find_students(conn, "01012345678")} == {"علي حسن", "أحمد علي"}

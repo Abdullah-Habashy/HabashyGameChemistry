@@ -48,6 +48,29 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(digest.hex(), digest_hex)
 
 
+# The number to show for a student: the one a platform student typed, otherwise the one the account was made with.
+PHONE_SQL = "COALESCE(NULLIF(contact_phone, ''), phone)"
+_BAD_PHONE = "رقم الموبايل غير صحيح: لازم 11 رقمًا ويبدأ بـ 010 أو 011 أو 012 أو 015."
+
+
+def shown_phone(user) -> str:
+    """The student's own number, or "" while there is none (a guest, or a platform student who has not typed it)."""
+    if user["role"] == "guest":
+        return ""
+    return user["contact_phone"] if user["platform_id"] is not None else user["phone"]
+
+
+def set_contact_phone(conn: sqlite3.Connection, user, phone: str) -> str:
+    """A platform student's number, for contact only: it opens no account, so it is never checked against others."""
+    if user["platform_id"] is None:
+        raise AuthError("رقمك هو نفسه رقم الدخول بتاع حسابك، فمش بيتغيّر من هنا.")
+    phone = normalize_phone(phone)
+    if not _PHONE_RE.match(phone):
+        raise AuthError(_BAD_PHONE)
+    conn.execute("UPDATE users SET contact_phone=? WHERE id=?", (phone, user["id"]))
+    return phone
+
+
 def _checked(name: str, phone: str, password: str) -> tuple[str, str]:
     """The cleaned name and phone, or an AuthError naming what to fix."""
     name = re.sub(r"\s+", " ", (name or "")).strip()
@@ -57,7 +80,7 @@ def _checked(name: str, phone: str, password: str) -> tuple[str, str]:
     if len(name) > 40:
         raise AuthError("الاسم طويل جدًا: الحد الأقصى 40 حرفًا.")
     if not _PHONE_RE.match(phone):
-        raise AuthError("رقم الموبايل غير صحيح: لازم 11 رقمًا ويبدأ بـ 010 أو 011 أو 012 أو 015.")
+        raise AuthError(_BAD_PHONE)
     if len(password or "") < 6:
         raise AuthError("كلمة السر قصيرة: لازم 6 حروف أو أرقام على الأقل.")
     return name, phone

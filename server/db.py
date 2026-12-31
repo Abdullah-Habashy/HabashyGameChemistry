@@ -240,6 +240,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN platform_id INTEGER")
         if "last_answer" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN last_answer TEXT NOT NULL DEFAULT ''")
+        if "contact_phone" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN contact_phone TEXT NOT NULL DEFAULT ''")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_platform ON users(platform_id)")
         if conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0:
             added = import_questions(conn, config.SEED_PATH)

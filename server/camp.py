@@ -7,6 +7,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from . import config
+from .auth import PHONE_SQL
 from .timeutil import today
 
 
@@ -233,8 +234,9 @@ def find_students(conn: sqlite3.Connection, query: str, limit: int = 20) -> list
     like = f"%{query.strip()}%"
     return [dict(r) | {"batch_label": batch_label(r["batch"]) if r["batch"] in BATCHES else "لسه ما اختارش"}
             for r in conn.execute(
-                "SELECT id, name, phone, role, batch FROM users WHERE role != 'teacher' AND (name LIKE ? OR phone LIKE ?) "
-                "ORDER BY name LIMIT ?", (like, like, limit))]
+                f"SELECT id, name, {PHONE_SQL} AS phone, role, batch FROM users "
+                "WHERE role != 'teacher' AND (name LIKE ? OR phone LIKE ? OR contact_phone LIKE ?) "
+                "ORDER BY name LIMIT ?", (like, like, like, limit))]
 
 
 # ---------------------------------------------------------------- the developer's own trial settings

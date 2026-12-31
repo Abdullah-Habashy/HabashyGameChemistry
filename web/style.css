@@ -38,6 +38,11 @@ p { margin: 0 0 8px; }
 }
 #topbar[hidden], #nav[hidden] { display: none; }
 .brand { font-family: var(--display); font-weight: 700; font-size: 20px; display: flex; align-items: center; gap: 8px; background: none; border: 0; color: inherit; padding: 0; }
+.to-platform { flex: none; width: 40px; height: 40px; padding: 3px; border: 0; border-radius: 12px; background: var(--raise); color: #fff; }
+.to-platform[hidden], .to-platform .ic, .to-platform.no-logo img { display: none; }
+.to-platform img { display: block; width: 100%; height: 100%; object-fit: contain; } .to-platform.no-logo .ic { display: inline-block; }
+#topbar .brand { margin-inline-end: auto; }
+.my-phone { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; font-size: 14px; } .my-phone input { flex: 1 1 100px; padding-inline: 10px; min-width: 0; margin: 0; }
 .icon-btn { position: relative; background: var(--raise); border: 0; border-radius: 12px; width: 40px; height: 40px; color: #fff; font-size: 17px; }
 #bell-count { position: absolute; top: -4px; left: -4px; background: var(--bad); color: var(--primary-ink); border-radius: 10px; font-size: 11px; font-weight: 700; padding: 0 6px; line-height: 18px; }
 
@@ -412,8 +417,8 @@ body { padding-bottom: 0; }
 .glass-box { position: fixed; z-index: 60; top: 50%; left: 50%; width: 170px; padding: 14px 14px 10px; transform: translate(-50%, -50%); text-align: center;
   background: var(--card); border-radius: 18px; box-shadow: 0 0 0 1px var(--edge), 0 12px 40px rgba(0,0,0,.6); transition: opacity .35s; pointer-events: none; }
 .glass-box.out { opacity: 0; } .glass-box svg { display: block; width: 100%; } .glass-box b { display: block; margin-top: 6px; font-size: 15px; }
-.glass-box .pane { animation: glass-up 2.7s cubic-bezier(.3,.2,.7,.85) both; } .glass-box.down .pane { animation-name: glass-down; }
-.glass-box .waves { animation: waves-off 2.7s ease-in both; } .glass-box.down .waves { animation-name: waves-on; }
+.glass-box .pane { animation: glass-up 1.2s cubic-bezier(.3,.2,.7,.85) both; } .glass-box.down .pane { animation-name: glass-down; }
+.glass-box .waves { animation: waves-off 1.2s ease-in both; } .glass-box.down .waves { animation-name: waves-on; }
 @keyframes glass-up { from { transform: translateY(70px); } to { transform: none; } }
 @keyframes glass-down { from { transform: none; } to { transform: translateY(70px); } }
 @keyframes waves-off { from { opacity: 1; } to { opacity: .12; } }

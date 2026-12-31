@@ -142,9 +142,15 @@ def me(user=Depends(current_user), conn=Depends(get_conn)):
     )
     reminder = conn.execute("SELECT due_ts FROM reminders WHERE user_id=?", (user["id"],)).fetchone()
     profile["platform"] = user["platform_id"] is not None
+    profile["phone"] = auth.shown_phone(user)
     profile["kept"] = platform.kept(conn, user["id"])
     profile["reminder_at"] = reminder["due_ts"] if reminder else None
     return profile
+
+
+@app.post("/api/phone")
+def phone(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    return {"phone": auth.set_contact_phone(conn, user, str(data.get("phone", "")))}
 
 
 @app.post("/api/batch")

@@ -5,6 +5,7 @@ import time
 from datetime import timedelta
 
 from . import camp, config, fuel
+from .auth import PHONE_SQL
 from .game import GameError, current_streak
 from .timeutil import day_key, month_key, period_keys, previous_months, today, week_key, week_start
 
@@ -323,7 +324,7 @@ def teacher_reports(conn) -> list[dict]:
 def teacher_feedback(conn) -> dict:
     """Students' open messages, and how they rated the app so far."""
     rows = conn.execute(
-        "SELECT f.id, f.kind, f.rating, f.text, f.ts, u.name AS student, u.phone, u.role FROM feedback f "
+        f"SELECT f.id, f.kind, f.rating, f.text, f.ts, u.name AS student, {PHONE_SQL} AS phone, u.role FROM feedback f "
         "JOIN users u ON u.id = f.user_id WHERE f.status='open' ORDER BY f.id DESC LIMIT 200"
     ).fetchall()
     rated = conn.execute("SELECT COUNT(rating) AS n, AVG(rating) AS mean FROM feedback WHERE kind='rating'").fetchone()
@@ -338,7 +339,7 @@ def teacher_goal(conn) -> dict:
     """Who finished today's goal, and who took the daily prize: today or on an earlier day."""
     day = day_key(today())
     rows = conn.execute(
-        "SELECT u.id, u.name, u.phone, u.role, w.day AS won_day FROM users u "
+        f"SELECT u.id, u.name, {PHONE_SQL} AS phone, u.role, w.day AS won_day FROM users u "
         "LEFT JOIN prize_winners w ON w.user_id = u.id "
         "WHERE u.role IN ('student', 'guest') AND u.last_goal_day = ? ORDER BY u.name, u.id LIMIT 3000",
         (day,),
@@ -360,7 +361,7 @@ def pick_winner(conn) -> dict:
     """Draw one registered student who finished today's goal and never won before."""
     day = day_key(today())
     row = conn.execute(
-        "SELECT id, name, phone FROM users WHERE role = 'student' AND last_goal_day = ? "
+        f"SELECT id, name, {PHONE_SQL} AS phone FROM users WHERE role = 'student' AND last_goal_day = ? "
         "AND id NOT IN (SELECT user_id FROM prize_winners) ORDER BY RANDOM() LIMIT 1",
         (day,),
     ).fetchone()
@@ -381,7 +382,7 @@ def teacher_streaks(conn, minimum: int = 3) -> list[dict]:
     d = today()
     alive = (day_key(d), day_key(d - timedelta(days=1)))
     rows = conn.execute(
-        "SELECT id, name, phone, streak, best_streak, last_goal_day FROM users WHERE role='student' "
+        f"SELECT id, name, {PHONE_SQL} AS phone, streak, best_streak, last_goal_day FROM users WHERE role='student' "
         "AND streak >= ? AND last_goal_day IN (?, ?) ORDER BY streak DESC, id LIMIT 200",
         (minimum, *alive),
     ).fetchall()

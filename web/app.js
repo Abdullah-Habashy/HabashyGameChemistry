@@ -184,9 +184,9 @@ function fadeCrowd(to, ms, then) {
   }, 40);
 }
 const windowLabel = () => (soundOn ? "ارفع الإزاز" : "نزّل الإزاز");
-// Muting while solving: a small square shows the car window going up slowly with its motor's sound, and the noise
+// Muting while solving: a small square shows the car window going up with its motor's sound, and the noise
 // outside fades with it. Taps on the button wait until the glass has stopped. GLASS_MS matches glass-up in style.css.
-const GLASS_MS = 2700;
+const GLASS_MS = 1200;
 let glassMoving = false;
 function windowSound() {
   if (glassMoving) return;
@@ -322,6 +322,7 @@ function drawShell() {
   // Solving one chapter puts that chapter's photo and colour behind the questions.
   document.body.dataset.ch = state.play && state.play.chapterId ? chapterNo(state.play.chapterId) : "";
   ambience(Boolean(state.play));
+  $("#to-platform").hidden = window.top !== window;
   $('[data-action="logout"]').hidden = state.me.platform;   // the lesson is their only way back in
   const rank = $("#top-rank"), today = state.me.role === "student" && state.me.rank_today.rank;
   rank.hidden = !today;
@@ -335,6 +336,17 @@ function drawShell() {
   const bell = $("#bell-count");
   bell.hidden = !state.me.unread;
   bell.textContent = state.me.unread;
+}
+
+// The platform's logo in the header leads back to it. A page the platform's lesson opened is locked: the platform cannot
+// run in it, so it is closed and the platform's own page is there behind it. Inside the lesson frame the platform is
+// already around the game, so the logo is hidden.
+const PLATFORM_HOME = "https://abdullah-habashy.com/";
+async function toPlatform() {
+  await Promise.race([saving, wait(2500)]);   // the last answer is saved before leaving
+  if (!store.locked) { location.href = PLATFORM_HOME; return; }
+  window.close();
+  setTimeout(() => toast("المتصفح رفض يقفل الصفحة. اقفلها إنت، وهتلاقي المنصة مفتوحة وراها.", "bad"), 600);
 }
 
 // The phone's back button takes one step back inside the app before it leaves the site:
@@ -441,6 +453,26 @@ function fuelHome() {
     ${f.phrases.length ? f.phrases.map((t) => `<p class="fuel-say">«${esc(t)}»</p>`).join("") : `<p class="muted">لسه ما كتبتش جملة تفكّرك إنت بتذاكر ليه.</p>`}
     <p class="note">الجمل دي ليك، والدكتور بس اللي ممكن يشوفها.</p></div>`;
 }
+// The student's number. A platform student types it (the platform sends only the name); in an account made here it is the sign-in number.
+function phoneLine() {
+  const me = state.me;
+  if (me.role !== "student") return "";
+  const shown = me.phone ? `<bdi dir="ltr">${esc(me.phone)}</bdi>` : "";
+  if (!me.platform) return `<p class="my-phone"><span class="muted">موبايلك</span>${shown}</p>`;
+  if (me.phone && !state.phoneEdit) return `<p class="my-phone"><span class="muted">موبايلك</span>${shown}<button class="link" data-action="phoneEdit">عدّل</button></p>`;
+  return `<form class="my-phone" id="phone-form"><input type="tel" name="phone" class="grow" inputmode="numeric" autocomplete="tel" dir="ltr" placeholder="رقم موبايلك" aria-label="رقم موبايلك" value="${esc(me.phone)}">
+    <button class="btn small">حفظ</button><small class="muted">الدكتور بس اللي بيشوف رقمك.</small></form>`;
+}
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "phone-form") return;
+  e.preventDefault();
+  try {
+    state.me.phone = (await api("/api/phone", { phone: e.target.phone.value })).phone;
+    state.phoneEdit = false;
+    toast("اتحفظ رقمك.", "ok");
+    await viewHome();
+  } catch (err) { fail(err); }
+});
 // The card itself: the line in quotes, no sound, gone with one tap. `then` runs after it closes, or at once when there is no line.
 function fuelPop(text, then) {
   const el = document.createElement("div");
@@ -675,6 +707,7 @@ async function viewHome() {
       <div class="goal-head"><b>${goalNow}</b></div>
       <div class="progress goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${me.daily_goal}" aria-valuenow="${Math.min(me.today_answers, me.daily_goal)}"><i style="width:${pct}%"></i></div>
       <p class="muted">${goalText}${streakHint}</p>
+      ${phoneLine()}
     </div>
     ${fuelHome()}
     ${campTable()}
@@ -1267,6 +1300,8 @@ const ACTIONS = {
   fuelPreset: (el) => { const d = state.fuelDraft, i = d.indexOf(el.dataset.v); if (i >= 0) d.splice(i, 1); else d.push(el.dataset.v); viewFuel(); },
   fuelAdd: () => { const t = oneLine($("#fuel-text").value); if (!t) return toast("اكتب الجملة الأول.", "bad"); if (!state.fuelDraft.includes(t)) state.fuelDraft.push(t); viewFuel(); },
   fuelDrop: (el) => { state.fuelDraft.splice(Number(el.dataset.i), 1); viewFuel(); },
+  toPlatform,
+  phoneEdit: async () => { state.phoneEdit = true; await viewHome(); const i = $("#phone-form input"); if (i) i.focus(); },
   fuelEdit: () => { state.fuelDraft = null; viewFuel(); window.scrollTo(0, 0); },
   fuelCancel: () => { state.fuelDraft = null; go("home"); },
   fuelSkip: async () => { try { await api("/api/fuel/skip", {}); state.fuelDraft = null; await go(rootView()); } catch (e) { fail(e); } },
