@@ -598,12 +598,17 @@ async function setReminder(minutes) {
   redrawPush();
 }
 
-// How far the student got: answered questions fill the bar, and a finished section or chapter turns green.
-const doneBar = (done, total) => `<div class="bar chapter-bar ${total && done >= total ? "fin" : ""}"><i style="width:${total ? 100 * done / total : 0}%"></i></div>`;
+// How far the student got: answered questions fill the bar. A finished section or chapter is green only when
+// every answer is right; while wrong ones are left it is amber and says how many.
+const doneState = (done, right, total) => (!total || done < total ? "" : right >= total ? "fin" : "fix");
+const doneBar = (done, right, total) => `<div class="bar chapter-bar ${doneState(done, right, total)}"><i style="width:${total ? 100 * done / total : 0}%"></i></div>`;
+function doneSay(done, right, total) {
+  const st = doneState(done, right, total);
+  return st === "fin" ? "✓ كله صح" : st === "fix" ? `خلص · فاضل ${num(total - right)} غلط` : `${num(done)} من ${num(total)}`;
+}
 function sectionRows(topics) {
-  return topics.map((t) => { const fin = t.done >= t.total;
-    return `<div class="section ${fin ? "fin" : ""}"><div class="row"><span class="grow">${esc(shortLesson(t.lesson))}</span><b>${fin ? "✓ " : ""}${num(t.done)} من ${num(t.total)}</b></div>
-      ${doneBar(t.done, t.total)}</div>`; }).join("");
+  return topics.map((t) => `<div class="section ${doneState(t.done, t.solved, t.total)}"><div class="row"><span class="grow">${esc(shortLesson(t.lesson))}</span><b>${doneSay(t.done, t.solved, t.total)}</b></div>
+      ${doneBar(t.done, t.solved, t.total)}</div>`).join("");
 }
 
 async function viewHome() {
@@ -630,10 +635,10 @@ async function viewHome() {
     <div class="card"><h3>${ic("track")}حلبات الأبواب</h3>${me.chapters.map((c) => {
       const topics = (state.topicList.find((x) => x.id === c.id) || { topics: [] }).topics;
       const done = topics.reduce((n, t) => n + t.done, 0), right = topics.reduce((n, t) => n + t.solved, 0);
-      const finished = topics.filter((t) => t.done >= t.total).length, fin = c.total && done >= c.total;
-      return `<div class="chapter ${c.locked ? "shut" : ""} ${fin ? "fin" : ""}">
-        <div class="row">${ic(chapterTrack(c.id), "sm")}<span class="grow">${esc(c.name)}</span><b>${fin ? "✓ " : ""}${num(done)} من ${num(c.total)}</b></div>
-        ${doneBar(done, c.total)}
+      const finished = topics.filter((t) => t.done >= t.total).length;
+      return `<div class="chapter ${c.locked ? "shut" : ""} ${doneState(done, right, c.total)}">
+        <div class="row">${ic(chapterTrack(c.id), "sm")}<span class="grow">${esc(c.name)}</span><b>${doneSay(done, right, c.total)}</b></div>
+        ${doneBar(done, right, c.total)}
         <details class="sections" data-sections="${c.id}" ${state.openSections.has(c.id) ? "open" : ""}><summary>الأقسام: خلصت ${num(finished)} من ${num(topics.length)}</summary>${sectionRows(topics)}</details>
         <div class="row wrap"><span class="muted grow">صح ${num(right)}${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
         ${c.locked ? `<span class="chip shut-chip"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>مقفول</span>`
