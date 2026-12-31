@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from . import config, db
 from .timeutil import now_ts
 
-APP_NAME = "حلبة الكيمياء"
+APP_NAME = "سباق الكيمياء"
 REMINDER_TEXT = "ميعادك جه. يلا نكمّل حل."
 # Subscriptions are accepted only at the push services of the known browsers, so a made-up
 # address cannot turn the server into a tool for calling other sites.

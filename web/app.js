@@ -540,7 +540,7 @@ function showAuth(tab = "login", error = "") {
   const reg = tab === "register";
   app.innerHTML = `<div class="auth">
     <div class="auth-hero"><div class="auth-art"><img src="/static/img/driver.webp" alt=""></div>
-      <h1>حلبة الكيمياء</h1>
+      <h1>سباق الكيمياء</h1>
       <p class="sub">حل أسرع، اتقدّم في الترتيب، واكسب لقب الباب</p></div>
     <div class="card">
       <div class="tabs fill">
@@ -570,8 +570,8 @@ function showAuth(tab = "login", error = "") {
 // Students of the platform have no password here: their lesson is the way in.
 function showReopen(error = "") {
   $("#topbar").hidden = true; $("#nav").hidden = true;
-  app.innerHTML = `<div class="auth"><div class="auth-hero"><div class="auth-art"><img src="/static/img/driver.webp" alt=""></div><h1>حلبة الكيمياء</h1></div>
-    <div class="card"><h3>ارجع للمنصة</h3><p>${esc(error || "وقت الدخول خلص. افتح درس «حلبة الكيمياء» من المنصة تاني.")}</p>
+  app.innerHTML = `<div class="auth"><div class="auth-hero"><div class="auth-art"><img src="/static/img/driver.webp" alt=""></div><h1>سباق الكيمياء</h1></div>
+    <div class="card"><h3>ارجع للمنصة</h3><p>${esc(error || "وقت الدخول خلص. افتح درس «سباق الكيمياء» من المنصة تاني.")}</p>
     <p class="muted">كل اللي حليته محفوظ.</p></div></div>`;
 }
 
@@ -1233,8 +1233,8 @@ async function shareTitle(el) {
     g.drawImage(carPic, x + (w - carPic.width * k) / 2, y + (h - carPic.height * k) / 2, carPic.width * k, carPic.height * k); g.restore();
     g.strokeStyle = "#ffd84a"; g.lineWidth = 4; g.beginPath(); g.roundRect(x, y, w, h, 18); g.stroke();
     fit(`عربيته: ${car[1]}`, 600, 32, 935, "#ffd84a");
-  } else fit("حلبة الكيمياء", 700, 56, 860, "#3de8ff", true);
-  g.textAlign = "right"; font(700, 34); g.fillStyle = "#3de8ff"; g.fillText("حلبة الكيمياء", 1010, 100);
+  } else fit("سباق الكيمياء", 700, 56, 860, "#3de8ff", true);
+  g.textAlign = "right"; font(700, 34); g.fillStyle = "#3de8ff"; g.fillText("سباق الكيمياء", 1010, 100);
   $("#share-download").href = c.toDataURL("image/png");
 }
 async function shareSend() {
@@ -1242,7 +1242,7 @@ async function shareSend() {
   const blob = await new Promise((done) => c.toBlob(done, "image/png"));
   const file = new File([blob], "chemistry-title.png", { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: "حلبة الكيمياء" }); } catch (e) { /* the student closed the share sheet */ }
+    try { await navigator.share({ files: [file], title: "سباق الكيمياء" }); } catch (e) { /* the student closed the share sheet */ }
   } else {
     toast("المتصفح ده مش بيدعم المشاركة المباشرة. اضغط «تحميل الصورة» وابعتها من المعرض.");
   }

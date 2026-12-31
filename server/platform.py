@@ -17,7 +17,7 @@ from . import camp, config
 from .timeutil import now_ts
 
 _PASS_RE = re.compile(r"^([A-Za-z0-9_-]{8,120})\.([A-Za-z0-9_-]{20,120})$")
-_REOPEN = "افتح درس «حلبة الكيمياء» من المنصة تاني."
+_REOPEN = "افتح درس «سباق الكيمياء» من المنصة تاني."
 
 
 class PlatformError(Exception):
@@ -63,7 +63,7 @@ def enter(conn: sqlite3.Connection, lesson_pass: str, name: str) -> int:
     """Check the pass with the platform and return the student's user id here, creating it the first time."""
     who = _read_pass(lesson_pass)
     if who["item"] not in config.PLATFORM_ITEMS:
-        raise PlatformError(f"الدرس ده (رقم {who['item']}) مش مربوط بالحلبة. ادخل من درس «حلبة الكيمياء» في كورس المعسكر.")
+        raise PlatformError(f"الدرس ده (رقم {who['item']}) مش مربوط بالسباق. ادخل من درس «سباق الكيمياء» في كورس المعسكر.")
     if who["expires"] <= now_ts():
         raise PlatformError(f"وقت رابط الدخول خلص. {_REOPEN}")
     name = _confirmed_name(name, _fetch_lesson(lesson_pass), who["student"])
