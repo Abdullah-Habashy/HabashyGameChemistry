@@ -604,11 +604,31 @@ const doneState = (done, right, total) => (!total || done < total ? "" : right >
 const doneBar = (done, right, total) => `<div class="bar chapter-bar ${doneState(done, right, total)}"><i style="width:${total ? 100 * done / total : 0}%"></i></div>`;
 function doneSay(done, right, total) {
   const st = doneState(done, right, total);
-  return st === "fin" ? "✓ كله صح" : st === "fix" ? `خلص · فاضل ${num(total - right)} غلط` : `${num(done)} من ${num(total)}`;
+  return st === "fin" ? "✓ كله صح" : st === "fix" ? `خلص · فاضل ${num(total - right)} غلط` : done ? `${num(done)} من ${num(total)}` : `${num(total)} سؤال`;
 }
 function sectionRows(topics) {
-  return topics.map((t) => `<div class="section ${doneState(t.done, t.solved, t.total)}"><div class="row"><span class="grow">${esc(shortLesson(t.lesson))}</span><b>${doneSay(t.done, t.solved, t.total)}</b></div>
-      ${doneBar(t.done, t.solved, t.total)}</div>`).join("");
+  return topics.map((t, i) => { const st = doneState(t.done, t.solved, t.total);
+    return `<li class="section ${st}"><i class="n">${st === "fin" ? "✓" : num(i + 1)}</i><div class="grow"><div class="row"><span class="grow">${esc(shortLesson(t.lesson))}</span><b>${doneSay(t.done, t.solved, t.total)}</b></div>
+      ${doneBar(t.done, t.solved, t.total)}</div></li>`; }).join("");
+}
+// One chapter: its photo and name, how much is finished in big digits, and its sections in a tray of their own.
+function chapterCard(c) {
+  const topics = (state.topicList.find((x) => x.id === c.id) || { topics: [] }).topics;
+  const done = topics.reduce((n, t) => n + t.done, 0), right = topics.reduce((n, t) => n + t.solved, 0);
+  const finished = topics.filter((t) => t.done >= t.total).length;
+  const [no, title] = c.name.includes(": ") ? c.name.split(": ") : ["", c.name];
+  return `<article class="chap ch${chapterNo(c.id)} ${doneState(done, right, c.total)} ${c.locked ? "shut" : ""}">
+    <header>${ic(chapterTrack(c.id))}<div class="grow"><small>${esc(no)}</small><h4>${esc(title)}</h4></div></header>
+    <div class="chap-body">
+      <div class="row"><p class="chap-count grow">${done ? `<b>${num(done)}</b> <span>من ${num(c.total)} سؤال خلصتهم</span>` : `<span>${num(c.total)} سؤال · لسه ما بدأتش</span>`}</p>
+        ${c.locked ? `<span class="chip shut-chip">${LOCK_IC}مقفول</span>` : `<button class="btn small" data-go="play" data-chapter="${c.id}">${done ? "كمّل حل" : "ابدأ حل"}</button>`}</div>
+      ${doneBar(done, right, c.total)}
+      ${done ? `<p class="chap-facts">${[[right, "صح", "good"], [done - right, "غلط", "wrong"], [c.total - done, "فاضل", ""]].filter(([n]) => n)
+        .map(([n, label, kind]) => `<span class="${kind}">${num(n)} ${label}</span>`).join("")}</p>` : ""}
+      <details class="sections" data-sections="${c.id}" ${state.openSections.has(c.id) ? "open" : ""}>
+        <summary><span class="grow">أقسام الباب</span><small>${finished ? `خلصت ${num(finished)} من ${num(topics.length)}` : `${num(topics.length)} ${topics.length > 10 ? "قسم" : "أقسام"}`}</small><svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>
+        <ol>${sectionRows(topics)}</ol></details>
+    </div></article>`;
 }
 
 async function viewHome() {
@@ -632,18 +652,8 @@ async function viewHome() {
       <div class="stat">${ic("piston")}<b>${num(me.combo)}</b><span>صح متتالية الآن (أفضل ${num(me.best_combo)})</span></div>
       <div class="stat">${ic("cone")}<b>${num(me.mistakes)}</b><span>في أخطائي</span></div>
     </div>
-    <div class="card"><h3>${ic("track")}حلبات الأبواب</h3>${me.chapters.map((c) => {
-      const topics = (state.topicList.find((x) => x.id === c.id) || { topics: [] }).topics;
-      const done = topics.reduce((n, t) => n + t.done, 0), right = topics.reduce((n, t) => n + t.solved, 0);
-      const finished = topics.filter((t) => t.done >= t.total).length;
-      return `<div class="chapter ${c.locked ? "shut" : ""} ${doneState(done, right, c.total)}">
-        <div class="row">${ic(chapterTrack(c.id), "sm")}<span class="grow">${esc(c.name)}</span><b>${doneSay(done, right, c.total)}</b></div>
-        ${doneBar(done, right, c.total)}
-        <details class="sections" data-sections="${c.id}" ${state.openSections.has(c.id) ? "open" : ""}><summary>الأقسام: خلصت ${num(finished)} من ${num(topics.length)}</summary>${sectionRows(topics)}</details>
-        <div class="row wrap"><span class="muted grow">صح ${num(right)}${c.mistakes ? ` · ${num(c.mistakes)} في الأخطاء` : ""}</span>
-        ${c.locked ? `<span class="chip shut-chip"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>مقفول</span>`
-          : `<button class="btn small ghost" data-go="play" data-chapter="${c.id}">${done ? "يلا نكمل حل" : "ابدأ حل"}</button>`}</div></div>`;
-    }).join("")}</div>`;
+    <h3 class="chaps-title">${ic("track")}حلبات الأبواب</h3>
+    <div class="chaps">${me.chapters.map(chapterCard).join("")}</div>`;
   app.innerHTML = `
     <div class="card hero driver">
       <div class="driver-fig" aria-hidden="true"><img src="/static/img/driver.webp" alt=""></div>
