@@ -251,7 +251,6 @@ th { color: var(--muted); font-weight: 500; }
 .picks.three .pick b { font-size: 22px; }
 .topics-area { min-height: 44px; }
 /* The start button stays in reach under a long list of topics. */
-.start-row { margin-top: 10px; position: sticky; bottom: 76px; background: var(--card); padding: 10px 0 6px; z-index: 2; }
 .link.faint { opacity: .6; font-size: 13px; }
 .q-foot { margin-top: 10px; }
 .progress { height: 8px; background: var(--raise); border-radius: 99px; overflow: hidden; margin: -4px 2px 14px; }
@@ -349,7 +348,6 @@ body[data-scene=""][data-ch="4"] #scene::before { background-image: url(/static/
   #nav button { flex-direction: row; justify-content: center; gap: 8px; padding: 7px 0; }
   #nav button .ico { margin: 0; }
   #app { padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
-  .start-row { position: static; }
   .btn.engine { width: 84px; height: 84px; margin: 4px auto; }
   .picks.chapters { grid-template-columns: repeat(4, 1fr); }
   .pick.photo { min-height: 84px; }
@@ -372,8 +370,6 @@ body[data-scene=""][data-ch="4"] #scene::before { background-image: url(/static/
 .gear { background: none; border: 0; padding: 0; } .gear svg { display: block; width: 52px; height: 42px; filter: drop-shadow(0 2px 5px rgba(0,0,0,.5)); }
 .gear .knob { filter: drop-shadow(0 0 4px rgba(198,255,61,.8)); }
 @media (orientation: landscape) and (max-height: 520px) { .q-banner { height: 30px; margin-bottom: 8px; } .q-banner .ic { top: 3px; width: 24px; height: 24px; } }
-/* The Start button sits in its place at the end of the card: it does not follow the scroll, and has no block behind it. */
-.start-row { position: static; background: none; }
 /* Narrow phones: the bar above the question stays on one tidy line. */
 #app > .row > .btn.small { white-space: nowrap; flex: none; }
 @media (max-width: 400px) {
@@ -404,7 +400,6 @@ body { padding-bottom: 0; }
 /* The strip over the question is sharp: the whole chapter photo at one end, on a plain dark band tinted with the chapter's colour. */
 .q-card .q-banner::before { inset: 0; filter: none; background: linear-gradient(90deg, color-mix(in srgb, var(--ch) 26%, #0b1026), #0b1026 75%); }
 /* A tapped answer lights up at once, and the next button shows it was pressed, while the server is still answering. */
-.opt.picked { border-color: var(--cyan); box-shadow: 0 0 14px rgba(61,232,255,.45); }
 .next-bar .next.going { opacity: .55; }
 /* A closed chapter: faded, grey, with a lock; it does not answer a tap. */
 .pick.photo.shut { opacity: .45; filter: grayscale(1); cursor: default; }
@@ -417,8 +412,8 @@ body { padding-bottom: 0; }
 .glass-box { position: fixed; z-index: 60; top: 50%; left: 50%; width: 170px; padding: 14px 14px 10px; transform: translate(-50%, -50%); text-align: center;
   background: var(--card); border-radius: 18px; box-shadow: 0 0 0 1px var(--edge), 0 12px 40px rgba(0,0,0,.6); transition: opacity .35s; pointer-events: none; }
 .glass-box.out { opacity: 0; } .glass-box svg { display: block; width: 100%; } .glass-box b { display: block; margin-top: 6px; font-size: 15px; }
-.glass-box .pane { animation: glass-up .42s cubic-bezier(.3,.7,.3,1) both; } .glass-box.down .pane { animation-name: glass-down; }
-.glass-box .waves { animation: waves-off .42s ease-out both; } .glass-box.down .waves { animation-name: waves-on; }
+.glass-box .pane { animation: glass-up 2.7s cubic-bezier(.3,.2,.7,.85) both; } .glass-box.down .pane { animation-name: glass-down; }
+.glass-box .waves { animation: waves-off 2.7s ease-in both; } .glass-box.down .waves { animation-name: waves-on; }
 @keyframes glass-up { from { transform: translateY(70px); } to { transform: none; } }
 @keyframes glass-down { from { transform: none; } to { transform: translateY(70px); } }
 @keyframes waves-off { from { opacity: 1; } to { opacity: .12; } }
@@ -484,3 +479,9 @@ p.fuel-say { font-size: 1.05rem; font-weight: 700; }
 .section .row { align-items: flex-start; } .section b { white-space: nowrap; font-size: 14px; } .section .chapter-bar { height: 6px; margin: 6px 0 2px; }
 .section.fin b { color: #4be38c; } .section.fin .n { color: #06210f; background: #2ecc71; } .bar.fin > i { background: #2ecc71; }
 .section.fix b { color: #ffc65c; } .section.fix .n { color: #2b1a00; background: #ffb020; } .bar.fix > i { background: #ffb020; }
+/* Start floats over the topics while the student picks, and rests under them at the end of the list.
+   Only the button itself takes taps, so a topic beside it can still be picked. */
+.start-row { position: sticky; bottom: 0; z-index: 2; margin: 10px -16px -16px; padding: 26px 16px 18px; pointer-events: none; border-radius: 0 0 var(--radius) var(--radius); background: linear-gradient(0deg, var(--card) 45%, transparent); }
+.start-row > * { pointer-events: auto; } .start-row .btn.engine { width: 88px; height: 88px; margin: 0 auto; font-size: 17px; }
+.start-row:has(.picks) { background: var(--card); border-top: 1px solid var(--line); padding-top: 14px; }
+@media (orientation: landscape) and (max-height: 520px) { .start-row { padding: 12px 16px 10px; } .start-row .btn.engine { width: 64px; height: 64px; font-size: 14px; gap: 0; } .start-row .btn.engine .ic { width: 24px; height: 24px; } }

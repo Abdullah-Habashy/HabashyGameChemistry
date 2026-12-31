@@ -119,7 +119,7 @@ async function api(path, body) {
       method: "POST", headers: { "Content-Type": "application/json", ...signed }, body: JSON.stringify(body),
     });
   } catch (e) {
-    throw new Error(`تعذّر الاتصال بالسيرفر (${location.host}). اتأكد إن الإنترنت شغال وحاول تاني.`);
+    throw Object.assign(new Error(`تعذّر الاتصال بالسيرفر (${location.host}). اتأكد إن الإنترنت شغال وحاول تاني.`), { offline: true });
   }
   let data = null;
   try { data = await res.json(); } catch (e) { /* not JSON */ }
@@ -166,7 +166,7 @@ function sfx(name, vol = 0.5, rate = 1) {
 // The sounds of a run are fetched before the first answer, so the first ding does not wait for a download.
 function warmSounds() {
   if (!soundOn) return;
-  for (const name of ["ding", "honk", "shift", "tick", "brake"]) {
+  for (const name of ["ding", "honk", "shift", "tick", "brake", "window"]) {
     if (!SFX[name]) { try { SFX[name] = Object.assign(new Audio(`/static/sfx/${name}.mp3`), { preload: "auto" }); SFX[name].load(); } catch (e) { /* no sound */ } }
   }
 }
@@ -184,8 +184,13 @@ function fadeCrowd(to, ms, then) {
   }, 40);
 }
 const windowLabel = () => (soundOn ? "ارفع الإزاز" : "نزّل الإزاز");
-// Muting while solving: a small square shows the car window going up, and the noise outside fades with it.
+// Muting while solving: a small square shows the car window going up slowly with its motor's sound, and the noise
+// outside fades with it. Taps on the button wait until the glass has stopped. GLASS_MS matches glass-up in style.css.
+const GLASS_MS = 2700;
+let glassMoving = false;
 function windowSound() {
+  if (glassMoving) return;
+  glassMoving = true;
   const closing = soundOn;
   document.querySelectorAll(".glass-box").forEach((b) => b.remove());
   const box = document.createElement("div");
@@ -194,14 +199,21 @@ function windowSound() {
     <linearGradient id="door-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bff4ff" stop-opacity=".85"/><stop offset=".5" stop-color="#3de8ff" stop-opacity=".4"/><stop offset="1" stop-color="#bff4ff" stop-opacity=".7"/></linearGradient></defs>
     <g clip-path="url(#door-win)"><rect width="120" height="84" fill="#070b1d"/><g class="waves" fill="none" stroke="#ffb347" stroke-width="3" stroke-linecap="round"><path d="M50 36a10 10 0 0 1 0 14"/><path d="M60 29a20 20 0 0 1 0 28"/><path d="M70 22a30 30 0 0 1 0 42"/></g>
     <rect class="pane" width="120" height="84" fill="url(#door-glass)"/></g>
-    <path d="M12 74 30 18q3-8 12-8h56q10 0 10 10v54z" fill="none" stroke="#dfe5ff" stroke-width="3.5" stroke-linejoin="round"/></svg><b>${closing ? "الصوت اتكتم" : "الصوت رجع"}</b>`;
+    <path d="M12 74 30 18q3-8 12-8h56q10 0 10 10v54z" fill="none" stroke="#dfe5ff" stroke-width="3.5" stroke-linejoin="round"/></svg><b>${closing ? "بنرفع الإزاز…" : "بننزّل الإزاز…"}</b>`;
   document.body.append(box);
-  const done = () => { store.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton();
-    const b = $("#window-btn"); if (b) b.textContent = windowLabel(); };
-  if (closing) fadeCrowd(0, 420, () => { soundOn = false; ambience(false); done(); });
-  else { soundOn = true; unlockSound(); warmSounds(); if (crowd) crowd.volume = 0; ambience(Boolean(state.play)); fadeCrowd(CROWD_VOL, 420); done(); }
-  setTimeout(() => box.classList.add("out"), 1100);
-  setTimeout(() => box.remove(), 1500);
+  store.setItem("hg_sound", closing ? "off" : "on");
+  if (closing) fadeCrowd(0, GLASS_MS);
+  else { soundOn = true; unlockSound(); warmSounds(); if (crowd) crowd.volume = 0; ambience(Boolean(state.play)); fadeCrowd(CROWD_VOL, GLASS_MS); }
+  sfx("window", 0.4);
+  setTimeout(() => {
+    glassMoving = false;
+    if (closing) { soundOn = false; ambience(false); }
+    drawSoundButton();
+    const b = $("#window-btn"); if (b) b.textContent = windowLabel();
+    box.querySelector("b").textContent = closing ? "الصوت اتكتم" : "الصوت رجع";
+  }, GLASS_MS);
+  setTimeout(() => box.classList.add("out"), GLASS_MS + 900);
+  setTimeout(() => box.remove(), GLASS_MS + 1300);
 }
 function ambience(on) {
   if (on && soundOn) {
@@ -346,7 +358,8 @@ window.addEventListener("popstate", (e) => {
   syncHistory();
 });
 
-async function refreshMe() { state.me = await api("/api/me"); }
+// The student's numbers are read after the last answers have been saved (or after a short wait on a bad network).
+async function refreshMe() { await Promise.race([saving, wait(2500)]); state.me = await api("/api/me"); }
 
 async function go(view) {
   stopPlayTimers();
@@ -769,6 +782,24 @@ async function viewPlay() {
 
 // ---------------------------------------------------------------- solving, one question at a time
 const fetchNext = (p) => api("/api/question/next", { chapter_id: p.chapterId, source: p.source, exclude: p.seen, topics: p.topics });
+// The result travels with the question, scrambled, so it shows the moment a choice is tapped.
+function unseal(q) {
+  const raw = Uint8Array.from(atob(q.sealed), (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(raw.slice(16).map((b, i) => b ^ raw[i % 16])));
+}
+// Answers are saved behind the screen, one after the other in the order they were tapped. A lost connection is tried
+// again; the tag tells the server it is the same tap.
+const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+let saving = Promise.resolve();
+function inOrder(job) { const run = saving.then(job); saving = run.catch(() => {}); return run; }
+async function saveAnswer(body) {
+  for (const pause of [1000, 3000, 6000, 0]) {
+    try { return await api("/api/answer", body); } catch (e) {
+      if (!e.offline || !pause) throw e.offline ? new Error("النت قطع وآخر إجابة ما اتحفظتش، فمش هتتحسب. السؤال هيرجعلك تاني.") : e;
+      await wait(pause);
+    }
+  }
+}
 // The next question is asked for while the student reads the result of this one, so moving on does not wait for the network.
 function fetchAhead(p) { p.ahead = fetchNext(p); p.ahead.catch(() => {}); }
 async function loadQuestion() {
@@ -783,7 +814,8 @@ async function loadQuestion() {
   p.shownAt = Date.now(); p.ticked = 0;
   if (p.question && p.timed) {
     // The clock of a timed question starts on the server when the question reaches the screen.
-    api("/api/question/shown", { question_id: p.question.id }).catch(() => {});
+    const id = p.question.id;
+    inOrder(() => api("/api/question/shown", { question_id: id })).catch(() => {});
     p.endsAt = Date.now() + state.me.timed_seconds * 1000; questionTick = setInterval(tickQuestion, 250);
   }
   drawPractice();
@@ -798,9 +830,8 @@ function tickQuestion() {
   if (!p || !p.question || p.result || p.expired) return;
   const left = Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000));
   if (el) { el.innerHTML = lightsBody(left); el.classList.toggle("low", left <= 5); el.classList.toggle("mid", left > 5 && left <= state.me.timed_seconds * 2 / 3); }
-  // An answer already on its way to the server is judged there, not cut off here.
   if (left > 0 && left <= 5 && left !== p.ticked) { p.ticked = left; playTick(); }
-  if (left <= 0 && !p.busy) { p.expired = true; p.log.push("out"); playBrake(); stopPlayTimers(); fetchAhead(p); drawPractice(); }
+  if (left <= 0) { p.expired = true; p.log.push("out"); playBrake(); stopPlayTimers(); fetchAhead(p); drawPractice(); }
 }
 // Stops the automatic move to the next question, e.g. when the student wants to read or report.
 // The clock of a timed question, as the five lamps over a starting grid: they go out one by one.
@@ -859,6 +890,16 @@ function holdAuto() {
   drawPractice();
 }
 
+// What only the server knows about an answer (timed points, notes, today's count) joins the result when it arrives.
+const pointsChip = (r) => (r.points > 1 ? ` <span class="chip gold">+${num(r.points)} نقطة</span>` : "");
+const eventLines = (r) => r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("");
+const todayLine = (r) => (r.today_answers >= r.daily_goal ? `اللي تم النهاردة: ${num(r.today_answers)} سؤال ✅ خلصت أسئلة اليوم`
+  : `اللي تم النهاردة: ${num(r.today_answers)} من ${num(r.daily_goal)} أسئلة`);
+function fillResult(r) {
+  for (const [id, html] of [["r-points", pointsChip(r)], ["r-events", eventLines(r)], ["r-today", todayLine(r)]]) {
+    const el = $("#" + id); if (el) el.innerHTML = html;
+  }
+}
 function drawPractice() {
   const p = state.play, q = p.question;
   const back = p.source === "mistakes" ? "mistakes" : "play";
@@ -888,23 +929,21 @@ function drawPractice() {
   const options = q.options.map((o) => {
     let cls = "";
     if (r) { if (o.k === r.correct_choice) cls = "right"; else if (o.k === p.chosen) cls = "wrong"; }
-    return `<button class="opt ${cls}" data-action="answer" data-k="${o.k}" ${r || p.busy || p.expired ? "disabled" : ""}>${optBody(o.text, o.graph)}</button>`;
-  }).join("") + (r || p.expired ? "" : `<button class="opt unsure" data-action="answer" data-k="-1" ${p.busy ? "disabled" : ""}>مش عارف</button>`);
+    return `<button class="opt ${cls}" data-action="answer" data-k="${o.k}" ${r || p.expired ? "disabled" : ""}>${optBody(o.text, o.graph)}</button>`;
+  }).join("") + (r || p.expired ? "" : `<button class="opt unsure" data-action="answer" data-k="-1">مش عارف</button>`);
   let feedback = "";
   if (r) {
-    const points = r.points > 1 ? ` <span class="chip gold">+${num(r.points)} نقطة</span>` : "";
     // A wrong answer needs no headline: the mark sits beside the line that explains it.
     const why = r.explanation ? fmt(r.explanation) : (r.correct ? "" : "الإجابة الصح متعلّمة بالأخضر.");
     const fast = p.fastNow ? `<p class="fast-note">${ic("lights", "sm")}أسرع إجابة ليك في الجولة: ${num(Math.round(p.bestMs / 100) / 10)} ثانية</p>` : "";
-    const body = r.correct ? `<h3>✅ إجابة صحيحة${points}</h3>${fast}${why ? `<p>${why}</p>` : ""}`
+    const body = r.correct ? `<h3>✅ إجابة صحيحة<span id="r-points">${pointsChip(r)}</span></h3>${fast}${why ? `<p>${why}</p>` : ""}`
       : `<p class="why">${p.chosen >= 0 ? `<b class="x" aria-label="إجابة غلط">✕</b>` : ""}<span>${why}</span></p>`;
     feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}">${body}${eqLines(r.equations)}
-      ${r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("")}</div>
+      <div id="r-events">${eventLines(r)}</div></div>
       <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <svg class="go-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>${p.auto
         ? `<button class="round" data-action="holdAuto" title="وقّف الانتقال التلقائي">استنى</button>
            <span class="round ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg></span>` : ""}</div>
-      <p class="muted" style="margin-top:8px">${r.today_answers >= r.daily_goal ? `اللي تم النهاردة: ${num(r.today_answers)} سؤال ✅ خلصت أسئلة اليوم`
-        : `اللي تم النهاردة: ${num(r.today_answers)} من ${num(r.daily_goal)} أسئلة`}</p>`;
+      <p class="muted" id="r-today" style="margin-top:8px">${todayLine(r)}</p>`;
   } else if (p.expired) {
     feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. <small class="soft">السؤال ده ما اتحسبش، وهيرجعلك تاني.</small></span></p></div>
       <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <svg class="go-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button></div>`;
@@ -1264,34 +1303,43 @@ const ACTIONS = {
     try { await api(`/api/teacher/chapters/${el.dataset.id}`, { locked: el.dataset.locked !== "1" }); await refreshMe(); await viewTeacher(); } catch (e) { fail(e); }
   },
   nextQuestion: (el) => { el.disabled = true; el.classList.add("going"); loadQuestion().catch(fail); },
-  answer: async (el) => {
+  answer: (el) => {
     const p = state.play;
-    if (!p || p.result || p.busy) return;
-    if (p.expired) return;
-    p.busy = true; p.chosen = Number(el.dataset.k);
-    const took = Date.now() - p.shownAt, before = p.combo;
-    unlockSound();
-    // The tap shows at once: the choice lights up and the others lock, before the server has answered.
-    el.classList.add("picked"); app.querySelectorAll(".opt").forEach((b) => { b.disabled = true; });
-    try {
-      const r = await api("/api/answer", { question_id: p.question.id, choice: p.chosen, timed: p.timed });
-      if (state.play !== p) return;
-      stopPlayTimers();
-      p.result = r; p.done += 1; p.right += r.correct ? 1 : 0; p.combo = r.combo;
-      fetchAhead(p);
-      // In a timed run the quickest right answer so far is the purple one, like a fastest lap.
-      p.fastNow = Boolean(p.timed && r.correct && (!p.bestMs || took < p.bestMs));
-      if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
-      p.log.push(p.fastNow ? "fast" : r.correct ? "ok" : "no");
-      p.wrongRun = r.correct ? 0 : (p.wrongRun || 0) + 1;
-      if (state.me.fuel && p.wrongRun >= state.me.fuel.wrong_run) { p.wrongRun = 0; showFuel("wrong"); }
-      if (r.correct) playChime(r.combo); else if (p.chosen !== -1) sfx("honk", 0.07);
-      if (gearOf(r.combo) > gearOf(before)) sfx("shift", 0.35);
-      if (p.log.length % LAP === 0) {
-        const lap = p.log.slice(-LAP).filter((x) => x === "ok" || x === "fast").length;
-        toast(`لفة ${num(p.lapBase + p.log.length / LAP)}: ${num(lap)} صح من ${num(LAP)}`);
-      }
-      const shown = r.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind));
+    if (!p || !p.question || p.result || p.expired) return;
+    const q = p.question, key = unseal(q), took = Date.now() - p.shownAt, before = p.combo;
+    p.chosen = Number(el.dataset.k);
+    unlockSound(); stopPlayTimers();
+    const right = p.chosen === key.c;
+    // Only new questions move the run of right answers; going over mistakes leaves it as it is.
+    if (p.source !== "mistakes") p.combo = right ? p.combo + 1 : 0;
+    const r = { correct: right, correct_choice: key.c, explanation: key.e, equations: key.q, points: 0, events: [],
+      today_answers: ++state.me.today_answers, daily_goal: state.me.daily_goal };
+    p.result = r; p.done += 1; p.right += right ? 1 : 0;
+    const save = inOrder(() => saveAnswer({ question_id: q.id, choice: p.chosen, timed: p.timed, tag: `${q.id}-${Date.now()}` }));
+    fetchAhead(p);
+    // In a timed run the quickest right answer so far is the purple one, like a fastest lap.
+    p.fastNow = Boolean(p.timed && right && (!p.bestMs || took < p.bestMs));
+    if (p.fastNow) { p.bestMs = took; p.log = p.log.map((x) => (x === "fast" ? "ok" : x)); }
+    p.log.push(p.fastNow ? "fast" : right ? "ok" : "no");
+    p.wrongRun = right ? 0 : (p.wrongRun || 0) + 1;
+    if (state.me.fuel && p.wrongRun >= state.me.fuel.wrong_run) { p.wrongRun = 0; showFuel("wrong"); }
+    if (right) playChime(p.combo); else if (p.chosen !== -1) sfx("honk", 0.07);
+    if (gearOf(p.combo) > gearOf(before)) sfx("shift", 0.35);
+    if (p.log.length % LAP === 0) {
+      const lap = p.log.slice(-LAP).filter((x) => x === "ok" || x === "fast").length;
+      toast(`لفة ${num(p.lapBase + p.log.length / LAP)}: ${num(lap)} صح من ${num(LAP)}`);
+    }
+    // A right answer moves on by itself after a short wait; a wrong one waits for the student to read why.
+    if (right) {
+      p.auto = true;
+      autoNext = setTimeout(() => { if (state.play === p && p.auto && p.result === r) loadQuestion().catch(fail); }, AUTO_NEXT_MS);
+    }
+    drawPractice();
+    save.then((saved) => {
+      if (saved.repeat || !state.me) return;
+      Object.assign(r, { points: saved.points, events: saved.events, today_answers: saved.today_answers, daily_goal: saved.daily_goal });
+      if (state.play === p && p.result === r) fillResult(r);
+      const shown = saved.events.filter((ev) => ["badge", "title", "goal"].includes(ev.kind));
       shown.forEach((ev) => {
         const code = ev.code || "";
         if (code.startsWith("streak") && celebrateCar(Number(code.slice(6)))) return;
@@ -1299,14 +1347,7 @@ const ACTIONS = {
         toast(cup ? `كاس جديد: ${cup[1]} (${num(cup[0])} صح ورا بعض)` : ev.text, "gold");
       });
       if (shown.some((ev) => ev.kind !== "goal")) playFanfare(0.75);
-      // A right answer moves on by itself after a short wait; a wrong one waits for the student to read why.
-      if (r.correct) {
-        p.auto = true;
-        autoNext = setTimeout(() => { if (state.play === p && p.auto && p.result === r) loadQuestion().catch(fail); }, AUTO_NEXT_MS);
-      }
-    } catch (e) { fail(e); }
-    p.busy = false;
-    drawPractice();
+    }).catch(fail);
   },
   // One chapter at a time: picking another one drops the first and its topics.
   pickChapter: (el) => { const id = Number(el.dataset.v); state.chapterId = state.chapterId === id ? 0 : id; state.topics.clear(); drawPlayPicks();
@@ -1422,7 +1463,7 @@ function startPlay(source, saved = null, timed = false) {
   }
   stopPlayTimers();
   state.play = { source, chapterId, topics, total, base, timed, seen: [], done: 0, right: 0, combo: state.me.combo, question: null, result: null,
-    busy: false, expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [], bestMs: (saved && saved.bestMs) || 0, fastNow: false, lapBase: (saved && saved.lapBase) || 0 };
+    expired: false, auto: false, endsAt: 0, log: saved && saved.log ? saved.log : [], bestMs: (saved && saved.bestMs) || 0, fastNow: false, lapBase: (saved && saved.lapBase) || 0 };
   state.view = source === "mistakes" ? "mistakes" : "play";
   syncHistory();
   drawShell(); window.scrollTo(0, 0);

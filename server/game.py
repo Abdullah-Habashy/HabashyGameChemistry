@@ -10,7 +10,9 @@ Scoring rules
   inside the time limit of a question served with a timer.
 - Choice DONT_KNOW ("I don't know") is recorded as a wrong answer.
 """
+import base64
 import json
+import os
 import random
 import sqlite3
 from datetime import timedelta
@@ -44,6 +46,17 @@ def public_question(row: sqlite3.Row, chapter_name: str | None = None) -> dict:
         "text": row["text"],
         "options": options,
     }
+
+
+def _sealed_result(row: sqlite3.Row) -> str:
+    """The right choice and its reason, scrambled, so the app can show the result the moment a choice is tapped.
+
+    This only keeps the answer out of plain sight; it is not a secret. Grading and scores stay on the server.
+    """
+    extra = json.loads(row["extra"] or "{}")
+    plain = json.dumps({"c": row["correct"], "e": row["explanation"], "q": extra.get("eq", [])}, ensure_ascii=False).encode()
+    salt = os.urandom(16)
+    return base64.b64encode(salt + bytes(b ^ salt[i % 16] for i, b in enumerate(plain))).decode()
 
 
 def _chapter_names(conn: sqlite3.Connection) -> dict[int, str]:
@@ -162,7 +175,7 @@ def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclu
     row = conn.execute(sql, params).fetchone()
     if row is None:
         return None
-    return public_question(row, _chapter_names(conn).get(row["chapter_id"]))
+    return public_question(row, _chapter_names(conn).get(row["chapter_id"])) | {"sealed": _sealed_result(row)}
 
 
 def current_streak(user: sqlite3.Row, now: int | None = None) -> int:
@@ -397,11 +410,16 @@ def serve_timed(conn, user_id: int, question_id: int, now: int | None = None) ->
     )
 
 
-def answer(conn, user_id: int, question_id: int, choice, now: int | None = None, timed: bool = False) -> dict:
+def answer(conn, user_id: int, question_id: int, choice, now: int | None = None, timed: bool = False,
+           tag: str = "") -> dict:
+    """`tag` names one tap: when the network drops the reply and the app sends the tap again, it is counted once."""
     now = now or now_ts()
     conn.execute("BEGIN IMMEDIATE")
     try:
         user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if tag and user["last_answer"] == tag:
+            conn.execute("ROLLBACK")
+            return {"repeat": True}
         question = _load_question(conn, question_id)
         points = 1
         if timed:
@@ -412,6 +430,7 @@ def answer(conn, user_id: int, question_id: int, choice, now: int | None = None,
                 points = config.TIMED_POINTS
             conn.execute("DELETE FROM timed_serve WHERE user_id=?", (user_id,))
         result = _apply_answer(conn, user, question, _check_choice(question, choice), "practice", now, points)
+        conn.execute("UPDATE users SET last_answer=? WHERE id=?", (tag, user_id))
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")

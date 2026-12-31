@@ -264,7 +264,8 @@ def topics(user=Depends(student), conn=Depends(get_conn)):
 def answer(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
     if "question_id" not in data or "choice" not in data:
         raise HTTPException(400, "الطلب ناقص: لازم question_id و choice.")
-    result = game.answer(conn, user["id"], int(data["question_id"]), data["choice"], timed=bool(data.get("timed")))
+    result = game.answer(conn, user["id"], int(data["question_id"]), data["choice"], timed=bool(data.get("timed")),
+                         tag=str(data.get("tag") or "")[:40])
     fresh = conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
     today_answers = conn.execute(
         "SELECT answers FROM day_activity WHERE user_id=? ORDER BY day DESC LIMIT 1", (user["id"],)

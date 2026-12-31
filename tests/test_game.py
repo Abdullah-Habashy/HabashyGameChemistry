@@ -749,3 +749,28 @@ def test_locked_frame_may_call_and_keep(conn, lesson):
     assert client.post("/api/keep", json={"key": "hg_sound", "value": "x" * 20_001}).status_code == 400
     client.post("/api/keep", json={"key": "hg_pause_1", "value": None})
     assert client.get("/api/me").json()["kept"] == {}
+
+
+# ---------------------------------------------------------------- the result shows at the tap, the save follows
+
+def test_result_travels_scrambled_with_the_question(conn, lesson):
+    client = TestClient(app)
+    client.post("/api/platform/enter", json={"pass": lesson_pass(), "name": "أحمد علي"})
+    q = client.post("/api/question/next", json={}).json()["question"]
+    row = conn.execute("SELECT correct, explanation FROM questions WHERE id=?", (q["id"],)).fetchone()
+    raw = base64.b64decode(q["sealed"])
+    key = json.loads(bytes(b ^ raw[i % 16] for i, b in enumerate(raw[16:])).decode())
+    assert key["c"] == row["correct"] and key["e"] == row["explanation"]
+    assert "correct" not in q and "explanation" not in q
+
+
+def test_same_tap_sent_twice_counts_once(conn, lesson):
+    client = TestClient(app)
+    client.post("/api/platform/enter", json={"pass": lesson_pass(), "name": "أحمد علي"})
+    q = client.post("/api/question/next", json={}).json()["question"]
+    body = {"question_id": q["id"], "choice": 0, "tag": "7-1"}
+    first = client.post("/api/answer", json=body).json()
+    assert first["today_answers"] == 1
+    assert client.post("/api/answer", json=body).json()["repeat"] is True
+    assert conn.execute("SELECT COUNT(*) FROM attempts").fetchone()[0] == 1
+    assert client.post("/api/answer", json=body | {"tag": "7-2"}).json()["today_answers"] == 2
