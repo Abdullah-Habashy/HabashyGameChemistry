@@ -1,0 +1,23 @@
+[Unit]
+Description=Habashy Chemistry Game
+After=network.target
+
+[Service]
+User=kimia
+Group=kimia
+WorkingDirectory=/opt/kimia/app
+Environment=HG_HOST=127.0.0.1 HG_PORT=8770 HG_DATA_DIR=/var/lib/kimia HG_SECURE_COOKIE=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/kimia/venv/bin/python -m server.main
+Restart=always
+RestartSec=3
+# This server also runs the follow-up panel: the game may never starve it.
+MemoryMax=700M
+CPUWeight=50
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/kimia
+
+[Install]
+WantedBy=multi-user.target

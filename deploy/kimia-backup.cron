@@ -1,0 +1,2 @@
+# 02:10 UTC daily; the last 14 copies stay in /var/lib/kimia/backups
+10 2 * * * kimia /opt/kimia/venv/bin/python /opt/kimia/deploy/backup.py >> /var/lib/kimia/backup.log 2>&1

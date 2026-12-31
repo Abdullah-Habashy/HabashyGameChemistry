@@ -57,7 +57,16 @@
 
 التطبيق بثيم سباق العربيات: الخط «IBM Plex Sans Arabic» (من Google Fonts). أيقونات السباق في `web/icons/` طقم واحد متناسق نازل من مكتبة Magnific/Freepik (Flaticon) بحساب صاحب المشروع، وبتتعرض بالدالة `ic("name")` في `web/app.js`.
 
-## رابط عام للطلبة
+## السيرفر والرابط العام
 
-- `link-start.bat`: يفتح الرابط العام عن طريق نفق Cloudflare المذكور في `data\tunnel.yml` (الملف ده مش في git). شغّل `run.bat` الأول. قفل النافذة بيقفل الرابط.
-- `link-remove.bat`: يمسح النفق نهائيًا من حساب Cloudflare وملفاته من الجهاز. بعده امسح سجل CNAME من لوحة Cloudflare.
+التطبيق شغال على سيرفر لوحده (من 31 ديسمبر 2026) على `https://kimia.habashy-follow-up.com`، وجهاز صاحب المشروع مش لازم يكون مفتوح. قاعدة بيانات الطلبة الحقيقية على السيرفر في `/var/lib/kimia/game.db`؛ اللي في `data/game.db` على الجهاز نسخة قديمة للتجربة بس.
+
+- `server-update.bat`: يبعت آخر commit للسيرفر ويشغّله. بياخد نسخة احتياطية الأول، ولو النسخة الجديدة ما اشتغلتش بيرجع للقديمة لوحده. محتاج `data\server.txt` (عنوان السيرفر ثم مسار المفتاح، ومش في git).
+- الخدمات (`systemd`): `kimia` للتطبيق و`kimia-tunnel` للرابط. الكود في `/opt/kimia`، وإعدادات النفق في `/etc/kimia`.
+- النسخ الاحتياطي: `deploy/backup.py` كل يوم 02:10 UTC في `/var/lib/kimia/backups`، وآخر 14 نسخة بتفضل. النسخ على نفس قرص السيرفر.
+- الإزالة من السيرفر: `bash /opt/kimia/deploy/remove.sh` (بيانات الطلبة بتفضل إلا مع `--with-data`).
+- أوامر المدرس على السيرفر: `cd /opt/kimia/app && runuser -u kimia -- env HG_DATA_DIR=/var/lib/kimia /opt/kimia/venv/bin/python manage.py ...`
+
+`link-start.bat` و`link-remove.bat` كانوا للرابط لما كان التطبيق شغال من الجهاز. النفق القديم اسمه `kimia-pc` وإعداداته في `data\tunnel-pc.yml.off`.
+
+تحذير: أمر `cloudflared tunnel route dns` بيتجاهل اسم النفق وياخد اللي في `~/.cloudflared/config.yml` لو الملف موجود؛ استخدم `--config` بملف فيه النفق المطلوب.

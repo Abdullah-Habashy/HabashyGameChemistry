@@ -1,0 +1,19 @@
+[Unit]
+Description=Cloudflare Tunnel (kimia-vps)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kimia
+Group=kimia
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --config /etc/kimia/tunnel.yml run
+Restart=always
+RestartSec=3
+MemoryMax=200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
