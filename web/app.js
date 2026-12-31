@@ -874,14 +874,14 @@ function drawPractice() {
       : `<p class="why">${p.chosen >= 0 ? `<b class="x" aria-label="إجابة غلط">✕</b>` : ""}<span>${why}</span></p>`;
     feedback = `<div class="feedback ${r.correct ? "ok" : "bad"}">${body}${eqLines(r.equations)}
       ${r.events.map((ev) => `<div class="event">${esc(ev.text)}</div>`).join("")}</div>
-      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <span class="up">▲</span></button>${p.auto
+      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <svg class="go-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>${p.auto
         ? `<button class="round" data-action="holdAuto" title="وقّف الانتقال التلقائي">استنى</button>
            <span class="round ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg></span>` : ""}</div>
       <p class="muted" style="margin-top:8px">${r.today_answers >= r.daily_goal ? `اللي تم النهاردة: ${num(r.today_answers)} سؤال ✅ خلصت أسئلة اليوم`
         : `اللي تم النهاردة: ${num(r.today_answers)} من ${num(r.daily_goal)} أسئلة`}</p>`;
   } else if (p.expired) {
     feedback = `<div class="feedback bad"><p class="why"><span>الوقت خلص. <small class="soft">السؤال ده ما اتحسبش، وهيرجعلك تاني.</small></span></p></div>
-      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <span class="up">▲</span></button></div>`;
+      <div class="next-bar"><button class="next" data-action="nextQuestion">السؤال التالي <svg class="go-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button></div>`;
   }
   app.innerHTML = header + `<div class="card q-card ch${chapterNo(q.chapter_id)}"><div class="q-banner" aria-hidden="true">${ic("chem" + chapterNo(q.chapter_id))}</div>
     <div class="q-text">${fmt(q.text)}</div>${qGraph(q.graph)}<div class="opts">${options}</div>
