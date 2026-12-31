@@ -395,6 +395,26 @@ def teacher_broadcast(data: dict = Body(...), _user=Depends(teacher), conn=Depen
     return push.broadcast(conn, str(data.get("text") or ""))
 
 
+@app.get("/api/teacher/goal")
+def teacher_goal(_user=Depends(teacher), conn=Depends(get_conn)):
+    return boards.teacher_goal(conn)
+
+
+@app.post("/api/teacher/goal/pick")
+def teacher_goal_pick(_user=Depends(teacher), conn=Depends(get_conn)):
+    return boards.pick_winner(conn)
+
+
+@app.post("/api/teacher/goal/unpick")
+def teacher_goal_unpick(data: dict = Body(...), _user=Depends(teacher), conn=Depends(get_conn)):
+    try:
+        user_id = int(data.get("user_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "رقم الطالب ناقص في طلب إلغاء الاختيار.")
+    boards.unpick_winner(conn, user_id)
+    return {"ok": True}
+
+
 @app.get("/api/teacher/streaks")
 def teacher_streaks(_user=Depends(teacher), conn=Depends(get_conn)):
     return boards.teacher_streaks(conn)

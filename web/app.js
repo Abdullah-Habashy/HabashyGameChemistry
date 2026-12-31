@@ -171,7 +171,7 @@ function fadeCrowd(to, ms, then) {
     if (k >= 1) { clearInterval(crowdFade); then && then(); }
   }, 40);
 }
-const windowLabel = () => (soundOn ? "اقفل الإزاز (كتم الصوت)" : "افتح الإزاز (شغّل الصوت)");
+const windowLabel = () => (soundOn ? "ارفع الإزاز" : "نزّل الإزاز");
 // Muting while solving: a small square shows the car window going up, and the noise outside fades with it.
 function windowSound() {
   const closing = soundOn;
@@ -915,7 +915,7 @@ async function viewNotifications() {
 }
 
 // ---------------------------------------------------------------- teacher
-const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["feedback", "رسائل الطلبة"], ["broadcast", "إشعار للطلبة"], ["streaks", "أبطال الالتزام"]];
+const TEACHER_TABS = [["overview", "نظرة عامة"], ["hardest", "أصعب الأسئلة"], ["reports", "بلاغات الأسئلة"], ["feedback", "رسائل الطلبة"], ["broadcast", "إشعار للطلبة"], ["goal", "هدف النهارده"], ["streaks", "أبطال الالتزام"]];
 // What a student's message is about, and the five answers to "how do you find the app?".
 const FB_KINDS = [["suggest", "اقتراح"], ["problem", "مشكلة"], ["complaint", "شكوى"]];
 const RATINGS = [[5, "ممتاز"], [4, "كويس"], [3, "عادي"], [2, "ضعيف"], [1, "مش عاجبني"]];
@@ -980,6 +980,18 @@ async function viewTeacher() {
       <button class="btn block" data-action="sendBroadcast">ابعت لكل الطلبة</button></div>` +
       (b.rows.length ? `<div class="card"><h3>اللي اتبعت قبل كده</h3>${b.rows.map((r) => `<div class="chapter"><div>${esc(r.text)}</div>
         <span class="muted">${new Date(r.ts * 1000).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })} · ${num(r.students)} طالب · ${r.devices === null ? "جارٍ الإرسال للموبايلات" : `وصل ${num(r.devices)} جهاز`}</span></div>`).join("")}</div>` : "");
+  } else if (t === "goal") {
+    const g = await api("/api/teacher/goal");
+    const phone = (p) => (p.guest ? `<span class="muted">زائر</span>` : `<bdi dir="ltr">${esc(p.phone)}</bdi>`);
+    body = `<div class="card"><h3>جايزة الملتزمين النهارده</h3>
+      ${g.winners.map((w) => `<div class="winner"><div class="grow"><small>الفايز</small><b>${esc(w.name)}</b>${phone(w)}</div>
+        <button class="link" data-action="unpickWinner" data-id="${w.id}">إلغاء</button></div>`).join("")}
+      <button class="btn block" data-action="pickWinner" ${g.can_pick ? "" : "disabled"}>${g.winners.length ? "اختار واحد كمان" : "اختار واحد"}</button>
+      <p class="muted">${g.can_pick ? `السحب على ${num(g.can_pick)} طالب: خلّصوا هدف النهارده بحساب مسجّل وما كسبوش قبل كده.` : "مفيش حد يتسحب عليه دلوقتي."}</p></div>
+      <div class="card"><h3>اللي خلّصوا هدف النهارده (${num(g.rows.length)})</h3>` +
+      (g.rows.length ? `<table><tr><th>الطالب</th><th>الموبايل</th><th></th></tr>${g.rows.map((p) =>
+        `<tr><td>${esc(p.name)}</td><td>${phone(p)}</td><td>${p.won === "today" ? `<span class="chip gold">فايز النهارده</span>` : p.won ? `<span class="chip">كسب قبل كده</span>` : ""}</td></tr>`).join("")}</table>`
+        : `<div class="empty">لسه محدش خلّص هدف النهارده.</div>`) + `</div>`;
   } else {
     const rows = await api("/api/teacher/streaks");
     body = `<p class="muted">الطلاب اللي مكمّلين ٣ أيام متتالية أو أكتر — المرشحون لجوائز الالتزام.</p><div class="card">` +
@@ -1087,6 +1099,12 @@ const ACTIONS = {
   toggleSound: () => { clearInterval(crowdFade); soundOn = !soundOn; localStorage.setItem("hg_sound", soundOn ? "on" : "off"); drawSoundButton(); if (soundOn) { unlockSound(); playChime(); if (crowd) crowd.volume = CROWD_VOL; } ambience(Boolean(state.play)); },
   windowSound,
   boardTab: (el) => { state.board = el.dataset.tab; viewBoards().catch(fail); },
+  pickWinner: async () => {
+    try { const w = await api("/api/teacher/goal/pick", {}); await viewTeacher(); toast(`الفايز: ${w.name}`, "gold"); } catch (e) { fail(e); }
+  },
+  unpickWinner: async (el) => {
+    try { await api("/api/teacher/goal/unpick", { user_id: Number(el.dataset.id) }); await viewTeacher(); } catch (e) { fail(e); }
+  },
   teacherTab: (el) => { state.teacherTab = el.dataset.tab; viewTeacher().catch(fail); },
   shareTitle: (el) => shareTitle(el).catch(fail),
   shareSend: () => shareSend().catch(fail),

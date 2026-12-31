@@ -433,6 +433,41 @@ def test_closed_chapter_serves_no_new_questions(conn):
 
 # ---------------------------------------------------------------- the 30-day camp
 
+def test_daily_prize_draw_picks_each_registered_finisher_once(conn):
+    make_user(conn, 99, role="teacher")
+    done = [make_user(conn, n) for n in (1, 2)]
+    idle = make_user(conn, 3)
+    guest = make_user(conn, 4, role="guest")
+    day = boards.day_key(boards.today())
+    for uid in done + [guest]:
+        conn.execute("UPDATE users SET last_goal_day=? WHERE id=?", (day, uid))
+    with TestClient(app) as client:
+        assert client.post("/api/guest", json={}).status_code == 200
+        assert client.get("/api/teacher/goal").status_code == 403  # a student's eyes never see the list
+        client.cookies.clear()
+        assert client.post("/api/login", json={"phone": "01000000099", "password": "secret1"}).status_code == 200
+        view = client.get("/api/teacher/goal").json()
+        assert {p["id"] for p in view["rows"]} == set(done + [guest]) and idle not in {p["id"] for p in view["rows"]}
+        assert view["can_pick"] == 2 and view["winners"] == []
+        assert next(p for p in view["rows"] if p["id"] == guest)["phone"] == ""
+        first = client.post("/api/teacher/goal/pick", json={}).json()
+        second = client.post("/api/teacher/goal/pick", json={}).json()
+        assert {first["id"], second["id"]} == set(done)  # never the guest, never the same student twice
+        empty = client.post("/api/teacher/goal/pick", json={})
+        assert empty.status_code == 400 and "كسبوا قبل كده" in empty.json()["detail"]
+        assert client.post("/api/teacher/goal/unpick", json={"user_id": first["id"]}).json() == {"ok": True}
+        assert client.post("/api/teacher/goal/unpick", json={"user_id": first["id"]}).status_code == 400
+        view = client.get("/api/teacher/goal").json()
+        assert view["can_pick"] == 1 and [w["id"] for w in view["winners"]] == [second["id"]]
+    # A win on an earlier day keeps the student out of later draws.
+    conn.execute("UPDATE prize_winners SET day='2000-01-01'")
+    conn.execute("DELETE FROM prize_winners WHERE user_id=?", (first["id"],))
+    conn.execute("INSERT INTO prize_winners(user_id, day, ts) VALUES (?, '2000-01-01', 0)", (first["id"],))
+    assert boards.teacher_goal(conn)["can_pick"] == 0
+    with pytest.raises(game.GameError):
+        boards.pick_winner(conn)
+
+
 @pytest.fixture()
 def camp_on(monkeypatch):
     monkeypatch.setattr(config, "CAMP_ON", True)

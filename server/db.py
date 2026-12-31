@@ -172,6 +172,12 @@ CREATE TABLE IF NOT EXISTS broadcasts (
     students INTEGER NOT NULL DEFAULT 0,
     devices INTEGER
 );
+-- The daily prize for students who finished the day's goal: a student wins it once.
+CREATE TABLE IF NOT EXISTS prize_winners (
+    user_id INTEGER PRIMARY KEY,
+    day TEXT NOT NULL,
+    ts INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS exams (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL,

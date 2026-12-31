@@ -5,7 +5,7 @@ import time
 from datetime import timedelta
 
 from . import camp, config
-from .game import current_streak
+from .game import GameError, current_streak
 from .timeutil import day_key, month_key, period_keys, previous_months, today, week_key, week_start
 
 _cache: dict = {}
@@ -331,6 +331,48 @@ def teacher_feedback(conn) -> dict:
         "ratings": rated["n"],
         "average": round(rated["mean"], 1) if rated["n"] else None,
     }
+
+
+def teacher_goal(conn) -> dict:
+    """Who finished today's goal, and who took the daily prize: today or on an earlier day."""
+    day = day_key(today())
+    rows = conn.execute(
+        "SELECT u.id, u.name, u.phone, u.role, w.day AS won_day FROM users u "
+        "LEFT JOIN prize_winners w ON w.user_id = u.id "
+        "WHERE u.role IN ('student', 'guest') AND u.last_goal_day = ? ORDER BY u.name, u.id LIMIT 3000",
+        (day,),
+    ).fetchall()
+    people = [{
+        "id": r["id"], "name": r["name"], "guest": r["role"] == "guest",
+        "phone": "" if r["role"] == "guest" else r["phone"],
+        "won": "" if not r["won_day"] else ("today" if r["won_day"] == day else "before"),
+    } for r in rows]
+    return {
+        "rows": people,
+        "winners": [p for p in people if p["won"] == "today"],
+        "can_pick": sum(1 for p in people if not p["guest"] and not p["won"]),
+    }
+
+
+def pick_winner(conn) -> dict:
+    """Draw one registered student who finished today's goal and never won before."""
+    day = day_key(today())
+    row = conn.execute(
+        "SELECT id, name, phone FROM users WHERE role = 'student' AND last_goal_day = ? "
+        "AND id NOT IN (SELECT user_id FROM prize_winners) ORDER BY RANDOM() LIMIT 1",
+        (day,),
+    ).fetchone()
+    if not row:
+        raise GameError("مفيش حد يتسحب عليه: كل اللي خلّصوا هدف النهارده بحساب مسجّل كسبوا قبل كده، أو لسه محدش خلّص.")
+    conn.execute("INSERT INTO prize_winners(user_id, day, ts) VALUES (?, ?, ?)", (row["id"], day, int(time.time())))
+    return dict(row)
+
+
+def unpick_winner(conn, user_id: int) -> None:
+    """Take back a draw made today by mistake; an earlier day's winner stays."""
+    done = conn.execute("DELETE FROM prize_winners WHERE user_id = ? AND day = ?", (user_id, day_key(today())))
+    if not done.rowcount:
+        raise GameError("الطالب ده ما اتسحبش النهارده، فمفيش اختيار يتلغي.")
 
 
 def teacher_streaks(conn, minimum: int = 3) -> list[dict]:

@@ -443,6 +443,9 @@ body { padding-bottom: 0; }
 .camp-day.fin .camp-n { background: var(--ok, #2ecc71); color: #06210f; }
 .pick.shut { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
 .pick .opens { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: .78em; }
+.winner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--gold, #f5c542); border-radius: 12px; }
+.winner .grow { display: grid; gap: 2px; }
+.winner b { font-size: 1.25rem; }
 .st-row { padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 8px; }
 .picks.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 
