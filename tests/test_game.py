@@ -9,11 +9,12 @@ os.environ["HG_DB_PATH"] = str(Path(_TMP) / "test.db")
 os.environ["HG_DAILY_GOAL"] = "3"
 os.environ["HG_ACCURACY_MIN"] = "4"
 os.environ["HG_TITLE_MIN"] = "2"
+os.environ["HG_CAMP"] = "0"  # the camp schedule has its own tests, which switch it on
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server import auth, boards, config, db, game, push  # noqa: E402
+from server import auth, boards, camp, config, db, game, push  # noqa: E402
 from server.main import app  # noqa: E402
 
 DAY = 86400
@@ -428,3 +429,105 @@ def test_closed_chapter_serves_no_new_questions(conn):
     conn.execute("UPDATE chapters SET locked=0 WHERE id=2")
     assert game.next_question(conn, uid, 2, "new", [])["chapter_id"] == 2
 
+
+
+# ---------------------------------------------------------------- the 30-day camp
+
+@pytest.fixture()
+def camp_on(monkeypatch):
+    monkeypatch.setattr(config, "CAMP_ON", True)
+
+    def at(day):
+        monkeypatch.setattr(config, "CAMP_TODAY", day)
+    return at
+
+
+def test_camp_schedule_covers_every_topic_once(conn):
+    scheduled = [pair for pairs in camp.day_pairs(conn) for pair in pairs]
+    in_bank = {(r["chapter_id"], r["lesson"]) for r in conn.execute(
+        "SELECT DISTINCT chapter_id, lesson FROM questions WHERE active = 1")}
+    assert len(scheduled) == len(set(scheduled)) == sum(len(orders) for _c, orders, _t in camp.SCHEDULE)
+    assert set(scheduled) == in_bank
+    assert len(camp.SCHEDULE) == 30 and "امتحان" not in "".join(task for _c, _o, task in camp.SCHEDULE)
+
+
+def test_camp_days_skip_thursday_and_friday():
+    first = camp.day_dates("2027-01-02")
+    assert [d.isoformat() for d in (first[0], first[4], first[5], first[29])] == [
+        "2027-01-02", "2027-01-06", "2027-01-09", "2027-02-10"]
+    assert camp.day_dates("2027-01-09")[29].isoformat() == "2027-02-17"
+    assert camp.day_dates("2027-01-16")[29].isoformat() == "2027-02-24"
+    from datetime import date
+    assert camp.current_day("2027-01-02", date(2027, 1, 1)) == 0
+    assert camp.current_day("2027-01-02", date(2027, 1, 8)) == 5  # Friday: still day 5
+    assert camp.current_day("2027-01-02", date(2027, 3, 1)) == 30
+
+
+def test_camp_opens_topics_day_by_day(conn, camp_on):
+    uid = make_user(conn, 1)
+    camp_on("2027-01-03")
+    with pytest.raises(game.GameError, match="اختار دفعتك"):
+        game.next_question(conn, uid, None, "new", [])
+    camp.choose(conn, uid, "2027-01-09")
+    with pytest.raises(game.GameError, match="تبدأ يوم السبت 9 يناير"):
+        game.next_question(conn, uid, 1, "new", [])
+    with pytest.raises(camp.CampError, match="من المدرس بس"):
+        camp.choose(conn, uid, "2027-01-02")
+    camp.set_by_teacher(conn, uid, "2027-01-02")
+
+    days = camp.day_pairs(conn)
+    opened = set(days[0] + days[1])
+    seen = set()
+    for _ in range(40):
+        q = game.next_question(conn, uid, None, "new", list(seen))
+        seen.add(q["id"])
+        assert (1, q["lesson"]) in opened
+    closed = days[2][0]
+    with pytest.raises(game.GameError, match="هتتفتح يوم الاثنين 4 يناير"):
+        game.next_question(conn, uid, None, "new", [], [list(closed)])
+    with pytest.raises(game.GameError, match="هيتفتح يوم الأربعاء 13 يناير"):
+        game.next_question(conn, uid, 2, "new", [])
+
+    listing = {c["id"]: c for c in game.topics(conn, uid)}
+    assert not listing[1]["locked"] and listing[2]["locked"]
+    assert [t["open"] for t in listing[1]["topics"]][:5] == [True, True, True, True, False]
+    assert listing[1]["topics"][4]["opens"] == "الاثنين 4 يناير"
+
+    camp_on("2027-01-08")  # Friday of the first week: the five days so far stay open
+    assert len(camp.open_pairs(conn, uid)) == sum(len(d) for d in days[:5])
+    camp_on("2027-03-01")
+    assert len(camp.open_pairs(conn, uid)) == sum(len(d) for d in days)
+
+
+def test_camp_progress_and_api(conn, camp_on):
+    camp_on("2027-01-04")
+    client = TestClient(app)
+    assert client.post("/api/register", json={"name": "طالب المعسكر", "phone": "01000009999", "password": "secret1"}).status_code == 200
+    me = client.get("/api/me").json()
+    assert me["camp"]["batch"] == "" and len(me["camp"]["batches"]) == 3
+    assert client.post("/api/batch", json={"batch": "2027-02-01"}).status_code == 400
+    assert client.post("/api/batch", json={"batch": "2027-01-02"}).status_code == 200
+    assert client.post("/api/batch", json={"batch": "2027-01-09"}).status_code == 400
+    uid = me["id"]
+    first_day = camp.day_pairs(conn)[0]
+    for chapter_id, lesson in first_day:
+        for q in conn.execute("SELECT * FROM questions WHERE chapter_id=? AND lesson=?", (chapter_id, lesson)).fetchall():
+            game.answer(conn, uid, q["id"], wrong_choice(q), now=T0)
+    view = client.get("/api/me").json()["camp"]
+    assert view["day"] == 3 and view["label"] == "دفعة 2 يناير"
+    d1, d2, d4, d9 = (view["days"][i] for i in (0, 1, 3, 8))
+    assert d1["finished"] and d1["done"] == d1["total"] > 0
+    assert d2["open"] and not d2["finished"] and d2["done"] == 0
+    assert not d4["open"] and d9["review"] and not d9["finished"]
+    assert view["days"][2]["today"]
+
+    teacher_id = make_user(conn, 77, role="teacher")
+    boss = TestClient(app)
+    boss.cookies.set("hg_session", auth.new_session(conn, teacher_id))
+    found = boss.get("/api/teacher/students", params={"q": "المعسكر"}).json()
+    assert [s["id"] for s in found] == [uid] and found[0]["batch"] == "2027-01-02"
+    assert boss.post(f"/api/teacher/students/{uid}/batch", json={"batch": "2027-01-16"}).status_code == 200
+    assert client.get("/api/me").json()["camp"]["day"] == 0
+    counts = {c["id"]: c["students"] for c in boss.get("/api/teacher/overview").json()["camp"]}
+    assert counts["2027-01-16"] == 1 and counts["2027-01-02"] == 0
+    assert game.next_question(conn, teacher_id, None, "new", []) is not None  # the teacher is never limited

@@ -15,7 +15,7 @@ import random
 import sqlite3
 from datetime import timedelta
 
-from . import config
+from . import camp, config
 from .timeutil import day_key, now_ts, period_keys, today
 
 
@@ -90,12 +90,45 @@ def topics(conn, user_id: int) -> list[dict]:
     ).fetchall()
     names = _chapter_names(conn)
     locked = locked_chapters(conn)
+    allowed = camp.open_pairs(conn, user_id)
+    opening = camp.opening_dates(conn, camp.user_batch(conn, user_id)[0]) if allowed else {}
     out: dict[int, dict] = {}
     for r in rows:
         chapter = out.setdefault(r["chapter_id"], {"id": r["chapter_id"], "name": names.get(r["chapter_id"], ""),
                                                   "locked": r["chapter_id"] in locked, "topics": []})
-        chapter["topics"].append({"lesson": r["lesson"], "total": r["total"], "solved": r["solved"] or 0, "done": r["done"]})
+        pair = (r["chapter_id"], r["lesson"])
+        is_open = allowed is None or pair in allowed
+        chapter["topics"].append({"lesson": r["lesson"], "total": r["total"], "solved": r["solved"] or 0, "done": r["done"],
+                                  "open": is_open,
+                                  "opens": "" if is_open or pair not in opening else camp.date_label(opening[pair])})
+    for chapter in out.values():
+        # The camp closes a chapter until its first topic's day arrives.
+        if not any(t["open"] for t in chapter["topics"]):
+            chapter["locked"] = True
     return list(out.values())
+
+
+def _camp_filter(conn, user_id: int, chapter_id: int | None, topics) -> tuple[str, list]:
+    """Limit new questions to the topics the student's camp day has opened. Names what is closed and until when."""
+    allowed = camp.open_pairs(conn, user_id)
+    if allowed is None:
+        return "", []
+    if not allowed:
+        raise GameError(camp.closed_reason(conn, user_id))
+    opening = camp.opening_dates(conn, camp.user_batch(conn, user_id)[0])
+    for item in (topics or [])[:MAX_TOPICS]:
+        pair = (int(item[0]), str(item[1]))
+        if pair not in allowed:
+            when = f" هتتفتح يوم {camp.date_label(opening[pair])}." if pair in opening else " مش في جدول المعسكر."
+            raise GameError(f"«{pair[1]}» لسه مقفولة في جدول دفعتك:{when}")
+    if chapter_id and not topics and not any(c == chapter_id for c, _lesson in allowed):
+        first = min((d for (c, _l), d in opening.items() if c == chapter_id), default=None)
+        name = _chapter_names(conn).get(chapter_id, "")
+        when = f"هيتفتح يوم {camp.date_label(first)}." if first else "مش في جدول المعسكر."
+        raise GameError(f"«{name}» لسه مقفول في جدول دفعتك: {when}")
+    pairs = sorted(allowed)
+    sql = " AND (" + " OR ".join("(q.chapter_id = ? AND q.lesson = ?)" for _ in pairs) + ")"
+    return sql, [value for pair in pairs for value in pair]
 
 
 def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclude: list[int],
@@ -114,12 +147,14 @@ def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclu
         if chapter_id and chapter_id in locked_chapters(conn):
             name = _chapter_names(conn).get(chapter_id, "")
             raise GameError(f"«{name}» مقفول دلوقتي. اختار باب مفتوح، والمدرس هيفتح الباب ده في وقته.")
+        camp_sql, camp_params = _camp_filter(conn, user_id, chapter_id, topics)
+        scope_params = scope_params + camp_params
         sql = (
             "SELECT q.* FROM questions q LEFT JOIN user_question uq "
             "ON uq.question_id = q.id AND uq.user_id = ? "
             "WHERE q.active = 1 AND uq.question_id IS NULL "
             "AND q.chapter_id NOT IN (SELECT id FROM chapters WHERE locked = 1)"
-            f"{chapter_sql}{exclude_sql} "
+            f"{chapter_sql}{camp_sql}{exclude_sql} "
             "ORDER BY RANDOM() LIMIT 1"
         )
     params.extend(scope_params)
@@ -390,7 +425,9 @@ def start_exam(conn, user_id: int, chapter_id: int | None, size: int, now: int |
     if size not in config.EXAM_SIZES:
         raise GameError(f"عدد أسئلة الامتحان لازم يكون واحدًا من: {', '.join(map(str, config.EXAM_SIZES))}.")
     chapter_sql, scope_params = _scope_filter(chapter_id, topics)
-    params = [user_id] + scope_params + [size]
+    camp_sql, camp_params = _camp_filter(conn, user_id, chapter_id, topics)
+    chapter_sql += camp_sql
+    params = [user_id] + scope_params + camp_params + [size]
     # New questions first, then ones already answered, so a small bank still fills an exam.
     rows = conn.execute(
         "SELECT q.* FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "

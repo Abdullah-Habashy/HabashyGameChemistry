@@ -7,7 +7,7 @@ from fastapi import Body, Cookie, Depends, FastAPI, HTTPException, Query, Respon
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, boards, config, db, game, push
+from . import auth, boards, camp, config, db, game, push
 from .timeutil import day_key, now_ts, today
 
 COOKIE = "hg_session"
@@ -55,6 +55,7 @@ def teacher(user=Depends(current_user)):
 @app.exception_handler(auth.AuthError)
 @app.exception_handler(game.GameError)
 @app.exception_handler(push.PushError)
+@app.exception_handler(camp.CampError)
 async def user_error(_request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=400)
 
@@ -115,6 +116,12 @@ def me(user=Depends(current_user), conn=Depends(get_conn)):
     reminder = conn.execute("SELECT due_ts FROM reminders WHERE user_id=?", (user["id"],)).fetchone()
     profile["reminder_at"] = reminder["due_ts"] if reminder else None
     return profile
+
+
+@app.post("/api/batch")
+def choose_batch(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    camp.choose(conn, user["id"], str(data.get("batch", "")))
+    return {"ok": True}
 
 
 @app.get("/api/notifications")
@@ -320,6 +327,19 @@ def teacher_chapter_lock(chapter_id: int, data: dict = Body(...), _user=Depends(
     if done.rowcount == 0:
         raise HTTPException(404, f"الباب رقم {chapter_id} غير موجود.")
     return {"ok": True, "locked": bool(data.get("locked"))}
+
+
+@app.get("/api/teacher/students")
+def teacher_students(q: str = Query(default=""), _user=Depends(teacher), conn=Depends(get_conn)):
+    if len(q.strip()) < 2:
+        raise HTTPException(400, "اكتب حرفين على الأقل من اسم الطالب أو رقمين من موبايله.")
+    return camp.find_students(conn, q)
+
+
+@app.post("/api/teacher/students/{student_id}/batch")
+def teacher_student_batch(student_id: int, data: dict = Body(...), _user=Depends(teacher), conn=Depends(get_conn)):
+    camp.set_by_teacher(conn, student_id, str(data.get("batch", "")))
+    return {"ok": True}
 
 
 @app.get("/api/teacher/hardest")

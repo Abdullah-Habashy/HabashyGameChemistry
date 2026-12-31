@@ -345,6 +345,7 @@ async function go(view) {
   try {
     if (view !== "play-run") await refreshMe();
     drawShell();
+    if (needsBatch()) return viewBatch();
     await VIEWS[view]();
   } catch (e) { if (state.me) { app.innerHTML = `<div class="error">${esc(e.message)}</div>`; } }
 }
@@ -358,6 +359,45 @@ document.addEventListener("click", (e) => {
   const act = e.target.closest("[data-action]");
   if (act && ACTIONS[act.dataset.action]) ACTIONS[act.dataset.action](act);
 });
+
+// ---------------------------------------------------------------- the camp: batch choice and the 30-day plan
+const LOCK_IC = `<svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
+const needsBatch = () => Boolean(state.me && state.me.camp && !state.me.camp.batch);
+// Asked once, before anything else: the batch decides which topics are open each day.
+function viewBatch() {
+  const camp = state.me.camp;
+  app.innerHTML = `<div class="card batch-card"><h2>${ic("flags")}أنت في دفعة إيه؟</h2>
+    <p class="muted">دفعتك بتحدد جدولك: كل يوم بتتفتح لك جزئيات اليوم، واللي قبلها بيفضل مفتوح.</p>
+    <div class="picks batches">${camp.batches.map((b) => pick("pickBatch", b.id, `<b>${esc(b.label)}</b><small>${esc(b.range)}</small>`, b.id === state.batchPick)).join("")}</div>
+    <button class="btn big block" data-action="confirmBatch" ${state.batchPick ? "" : "disabled"}>تأكيد الدفعة</button>
+    <p class="note">الاختيار مرة واحدة. لو اخترت غلط، تغيير الدفعة من المدرس بس.</p></div>`;
+}
+// One line on the play page: which day of the plan today is, and what it asks for.
+function campLine() {
+  const camp = state.me.camp;
+  if (!camp || !camp.batch) return "";
+  if (!camp.day) return `<div class="card camp-line"><b>${esc(camp.label)}</b><p class="muted">دفعتك تبدأ يوم ${esc(camp.starts)}. أول جزئية هتتفتح لك يومها.</p></div>`;
+  const d = camp.days[camp.day - 1];
+  const head = camp.today ? `اليوم ${num(d.n)} من ${num(camp.days.length)}` : `أجازة النهاردة · آخر يوم: ${num(d.n)} من ${num(camp.days.length)}`;
+  const state_ = d.review ? "" : d.finished ? " ✅" : ` · ${num(d.done)} من ${num(d.total)}`;
+  return `<div class="card camp-line"><div class="row"><b class="grow">${esc(camp.label)} · ${head}</b><button class="link" data-go="home">الجدول كله</button></div>
+    <p>${fmt(d.task)}<span class="muted">${state_}</span></p></div>`;
+}
+// The whole plan in "بياناتي": every day, what it covers, and whether the student finished it.
+function campTable() {
+  const camp = state.me.camp;
+  if (!camp || !camp.batch) return "";
+  const study = camp.days.filter((d) => !d.review);
+  const rows = camp.days.map((d) => {
+    const status = d.review ? `<span class="chip">مراجعة</span>` : d.finished ? `<span class="chip ok">خلصت ✅</span>`
+      : d.open ? `<span class="chip gold">${num(d.done)} من ${num(d.total)}</span>` : `<span class="chip shut-chip">${LOCK_IC}مقفول</span>`;
+    return `<div class="camp-day ${d.open ? "" : "closed"} ${d.today ? "now" : ""} ${d.finished ? "fin" : ""}"><span class="camp-n">${num(d.n)}</span>
+      <div class="grow"><b>${fmt(d.task)}</b><small class="muted">${esc(d.date)}${d.chapter ? " · الباب " + esc(d.chapter) : ""}${d.today ? " · النهاردة" : ""}</small></div>${status}</div>`;
+  }).join("");
+  return `<div class="card"><h3>${ic("flags")}جدول المعسكر · ${esc(camp.label)}</h3>
+    <p class="muted">${camp.day ? `خلصت ${num(study.filter((d) => d.finished).length)} يوم من ${num(study.length)}. اليوم بيتحسب خلصان لما تجاوب كل أسئلته مرة.` : `دفعتك تبدأ يوم ${esc(camp.starts)}.`}</p>
+    <div class="camp-days">${rows}</div></div>`;
+}
 
 // ---------------------------------------------------------------- auth
 function showAuth(tab = "login", error = "") {
@@ -497,6 +537,7 @@ async function viewHome() {
       <div class="progress goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${me.daily_goal}" aria-valuenow="${Math.min(me.today_answers, me.daily_goal)}"><i style="width:${pct}%"></i></div>
       <p class="muted">${goalText}${streakHint}</p>
     </div>
+    ${campTable()}
     ${me.role === "guest" ? `<div class="card"><p>أنت داخل كزائر: مش بتظهر في لوحة الشرف ومش بتكسب ألقاب، ولو خرجت تقدّمك بيضيع.</p>
       <button class="btn block" data-action="authTab" data-tab="register">اعمل حساب واحفظ تقدّمك</button></div>` : ""}
     ${pushCard()}
@@ -531,7 +572,7 @@ function chapterPick(action, c, on, more = "", photo = false) {
   if (shut) more += " disabled";
   const cut = c.name.indexOf(": ");
   const label = cut > 0 ? `<b>${esc(c.name.slice(0, cut))}</b><small>${esc(c.name.slice(cut + 2))}</small>` : `<b>${esc(c.name)}</b>`;
-  return pick(action, c.id, ic(chapterTrack(c.id)) + label + (shut ? `<i class="shut"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>مقفول</i>` : ""), on && !shut, more, `ch ch${chapterNo(c.id)}${photo ? " photo" : ""}${shut ? " shut" : ""}`);
+  return pick(action, c.id, ic(chapterTrack(c.id)) + label + (shut ? `<i class="shut"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${c.opens ? "يفتح " + esc(c.opens) : "مقفول"}</i>` : ""), on && !shut, more, `ch ch${chapterNo(c.id)}${photo ? " photo" : ""}${shut ? " shut" : ""}`);
 }
 
 // Only an open chapter can be the chosen one; when a single chapter is open it is chosen already.
@@ -548,6 +589,7 @@ function drawPlayPicks() {
   if (state.chapterId) {
     topics = !chapter ? `<p class="muted">جارٍ تحميل الموضوعات…</p>` : chapter.topics.map((t) => {
       const key = topicKey(chapter.id, t.lesson);
+      if (t.open === false) { state.topics.delete(key); return pick("toggleTopic", key, `${esc(shortLesson(t.lesson))}<small class="opens">${LOCK_IC}${t.opens ? "يفتح " + esc(t.opens) : "مقفول"}</small>`, false, "disabled", "shut"); }
       return pick("toggleTopic", key, esc(shortLesson(t.lesson)), state.topics.has(key), `title="${esc(t.lesson)}"`);
     }).join("");
   }
@@ -579,7 +621,7 @@ function pauseCard(p) {
 
 async function viewPlay() {
   const paused = loadPause();
-  app.innerHTML = `${paused ? pauseCard(paused) : ""}
+  app.innerHTML = `${paused ? pauseCard(paused) : ""}${campLine()}
     <div class="card"><h2>${ic("track")}اختر الحلبة</h2><div id="play-picks"></div>
       <div class="start-row" id="start-box"></div></div>
     ${state.me.ask_experience ? `<div class="card" id="exp-card"><h3>إيه تجربتك مع التطبيق؟</h3>
@@ -868,6 +910,12 @@ async function viewTeacher() {
         <p class="muted">الباب المقفول بيظهر للطالب باهت وما يقدرش يحل منه. أسئلته ونتايج الطلبة فيه محفوظة زي ما هي.</p>
         ${o.chapters.map((c) => `<div class="row lock-row"><span class="grow">${esc(c.name)}</span>
           <button class="btn small ${c.locked ? "ghost" : ""}" data-action="lockChapter" data-id="${c.id}" data-locked="${c.locked ? 1 : 0}">${c.locked ? "مقفول · افتحه" : "مفتوح · اقفله"}</button></div>`).join("")}</div>
+      ${!o.camp ? "" : `<div class="card"><h3>دفعات المعسكر</h3>
+        <p class="muted">كل دفعة بتفتح لطلبتها جزئيات يومها. قفل الباب من الكارت اللي فوق بيقفله على كل الدفعات.</p>
+        ${o.camp.map((b) => `<div class="row lock-row"><span class="grow">${esc(b.label)}${b.id ? ` <small class="muted">· ${b.day ? "اليوم " + num(b.day) + " من ٣٠" : "لسه ما بدأتش"}</small>` : ""}</span><b>${num(b.students)} طالب</b></div>`).join("")}
+        <h3>تغيير دفعة طالب</h3>
+        <div class="row"><input id="st-q" class="grow" placeholder="اسم الطالب أو رقم موبايله" autocomplete="off"><button class="btn small" data-action="findStudent">بحث</button></div>
+        <div id="st-list"></div></div>`}
       <div class="card"><h3>مستوى الطلاب في كل باب</h3><table><tr><th>الباب</th><th>الأسئلة</th><th>أول محاولة</th><th>نسبة الصح</th></tr>
       ${o.chapters.map((c) => `<tr><td>${esc(c.name)}</td><td>${num(c.questions)}</td><td>${num(c.attempts)}</td><td>${c.percent === null ? "—" : num(c.percent) + "٪"}</td></tr>`).join("")}</table></div>`;
   } else if (t === "hardest") {
@@ -1025,6 +1073,24 @@ const ACTIONS = {
     const filtered = state.mChapters.size || state.mOff.size;
     const pairs = [...new Set(picked.map((m) => topicKey(m.chapter_id, m.lesson)))].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
     startPlay("mistakes", { chapterId: 0, topics: filtered ? pairs : [], total: picked.length, base: 0 });
+  },
+  pickBatch: (el) => { state.batchPick = el.dataset.v; viewBatch(); },
+  confirmBatch: async (el) => {
+    el.disabled = true;
+    try { await api("/api/batch", { batch: state.batchPick }); state.batchPick = ""; await go(rootView()); } catch (e) { el.disabled = false; fail(e); }
+  },
+  findStudent: async () => {
+    const box = $("#st-list");
+    try {
+      const rows = await api("/api/teacher/students?q=" + encodeURIComponent($("#st-q").value));
+      state.batchList = state.batchList || (await api("/api/teacher/overview")).camp.filter((b) => b.id);
+      box.innerHTML = rows.length ? rows.map((s) => `<div class="st-row"><div><b>${esc(s.name)}</b> <small class="muted" dir="ltr">${esc(s.phone || "")}</small><small class="muted"> · ${esc(s.batch_label)}</small></div>
+        <div class="picks three">${state.batchList.map((b) => pick("setBatch", b.id, esc(b.label), b.id === s.batch, `data-id="${s.id}"`)).join("")}</div></div>`).join("")
+        : `<p class="muted">مفيش طالب بالاسم أو الرقم ده.</p>`;
+    } catch (e) { fail(e); }
+  },
+  setBatch: async (el) => {
+    try { await api(`/api/teacher/students/${el.dataset.id}/batch`, { batch: el.dataset.v }); toast("اتغيرت دفعة الطالب.", "ok"); await ACTIONS.findStudent(); } catch (e) { fail(e); }
   },
   lockChapter: async (el) => {
     try { await api(`/api/teacher/chapters/${el.dataset.id}`, { locked: el.dataset.locked !== "1" }); await refreshMe(); await viewTeacher(); } catch (e) { fail(e); }

@@ -425,3 +425,23 @@ body { padding-bottom: 0; }
 @keyframes glass-down { from { transform: none; } to { transform: translateY(70px); } }
 @keyframes waves-off { from { opacity: 1; } to { opacity: .12; } }
 @keyframes waves-on { from { opacity: .12; } to { opacity: 1; } }
+
+/* The camp: batch choice, today's line, the 30-day plan, closed topics */
+.batch-card .picks.batches { display: grid; gap: 10px; margin: 14px 0; }
+.batch-card .pick { display: flex; flex-direction: column; gap: 4px; padding: 14px; text-align: start; }
+.batch-card .pick b { font-size: 1.15rem; }
+.batch-card .pick small { opacity: .8; }
+.camp-line p { margin: 6px 0 0; }
+.camp-days { display: grid; gap: 6px; margin-top: 10px; }
+.camp-day { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
+.camp-day b { display: block; font-weight: 600; line-height: 1.5; }
+.camp-day small { display: block; }
+.camp-day .chip { flex: none; white-space: nowrap; }
+.camp-day.closed { opacity: .5; }
+.camp-day.now { border-color: var(--gold, #ffc93c); background: rgba(255,201,60,.08); opacity: 1; }
+.camp-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: rgba(255,255,255,.1); }
+.camp-day.fin .camp-n { background: var(--ok, #2ecc71); color: #06210f; }
+.pick.shut { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
+.pick .opens { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: .78em; }
+.st-row { padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 8px; }
+.picks.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

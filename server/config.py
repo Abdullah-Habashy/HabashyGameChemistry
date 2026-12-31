@@ -43,6 +43,11 @@ EXAM_SECONDS_PER_QUESTION = int(os.environ.get("HG_EXAM_SECONDS", "60"))
 EXAM_GRACE_SECONDS = 20
 EXAM_SIZES = (10, 20, 30)
 
+# The 30-day camp schedule (server/camp.py). HG_CAMP=0 opens every topic again.
+# HG_CAMP_TODAY (YYYY-MM-DD) pretends it is that day: for trying the schedule out, never on the live app.
+CAMP_ON = os.environ.get("HG_CAMP", "1") == "1"
+CAMP_TODAY = os.environ.get("HG_CAMP_TODAY", "")
+
 SESSION_DAYS = 30
 BOARD_SIZE = 50
 BOARD_CACHE_SECONDS = 20

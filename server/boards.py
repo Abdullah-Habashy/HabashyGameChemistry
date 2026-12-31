@@ -4,7 +4,7 @@ import threading
 import time
 from datetime import timedelta
 
-from . import config
+from . import camp, config
 from .game import current_streak
 from .timeutil import day_key, month_key, period_keys, previous_months, today, week_key, week_start
 
@@ -211,6 +211,16 @@ def profile(conn, user) -> dict:
         (uid, uid, uid),
     ).fetchall()
     chapters = [c for c in chapters if c["total"]]  # a chapter with no questions yet stays hidden
+    allowed = camp.open_pairs(conn, uid)
+    opening = camp.opening_dates(conn, user["batch"]) if allowed is not None and user["batch"] in camp.BATCHES else {}
+
+    def chapter_view(c) -> dict:
+        out = dict(c) | {"holds_title": bool(c["holds_title"]), "locked": bool(c["locked"]), "opens": ""}
+        if allowed is not None and not any(ch == c["id"] for ch, _lesson in allowed):
+            # Closed by the camp schedule until the day of its first topic.
+            first = min((d for (ch, _lesson), d in opening.items() if ch == c["id"]), default=None)
+            out["locked"], out["opens"] = True, camp.short_label(first) if first else ""
+        return out
     return {
         "id": uid,
         "name": user["name"],
@@ -226,13 +236,14 @@ def profile(conn, user) -> dict:
         "first_attempts": user["first_attempts"],
         "accuracy": round(100 * user["first_correct"] / user["first_attempts"], 1) if user["first_attempts"] else None,
         "mistakes": sum(c["mistakes"] for c in chapters),
-        "chapters": [dict(c) | {"holds_title": bool(c["holds_title"]), "locked": bool(c["locked"])} for c in chapters],
+        "chapters": [chapter_view(c) for c in chapters],
         "badges": [dict(b) for b in conn.execute(
             "SELECT code, label, ts FROM badges WHERE user_id=? ORDER BY ts DESC", (uid,))],
         "unread": conn.execute(
             "SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND is_read=0", (uid,)).fetchone()["n"],
         "rank_today": my_rank(conn, "d", keys["d"], uid),
         "rank_week": my_rank(conn, "w", keys["w"], uid),
+        "camp": camp.view(conn, user),
         "timed_seconds": config.TIMED_SECONDS,
         "timed_points": config.TIMED_POINTS,
         "next_streak_badge": next((m for m in sorted(config.STREAK_MILESTONES) if m > current_streak(user)), None),
@@ -261,6 +272,7 @@ def teacher_overview(conn) -> dict:
         "attempts": one("SELECT COUNT(*) FROM attempts"),
         "open_reports": one("SELECT COUNT(*) FROM reports WHERE status='open'"),
         "open_feedback": one("SELECT COUNT(*) FROM feedback WHERE status='open'"),
+        "camp": camp.teacher_counts(conn) if camp.on() else None,
         "chapters": [
             dict(c) | {"percent": round(100 * c["correct"] / c["attempts"], 1) if c["attempts"] else None,
                        "locked": bool(c["locked"])}
