@@ -12,6 +12,7 @@ os.environ["HG_DB_PATH"] = str(Path(_TMP) / "test.db")
 os.environ["HG_DAILY_GOAL"] = "3"
 os.environ["HG_ACCURACY_MIN"] = "4"
 os.environ["HG_TITLE_MIN"] = "2"
+os.environ["HG_OPEN_SIGNUP"] = "1"  # closed on the live app; test_closed_signup covers that
 os.environ["HG_CAMP"] = "0"  # the camp schedule has its own tests, which switch it on
 
 import pytest  # noqa: E402
@@ -215,6 +216,21 @@ def test_next_question_skips_answered(conn):
     assert game.next_question(conn, uid, 2, "new", []) is None
     assert game.next_question(conn, uid, 2, "mistakes", [])["id"] == qs[-1]["id"]
     assert game.next_question(conn, uid, 2, "mistakes", [qs[-1]["id"]]) is None
+
+
+def test_closed_signup(conn, monkeypatch):
+    with TestClient(app) as client:
+        assert client.get("/api/entry").json() == {"signup": True}
+        details = {"name": "علي حسن", "phone": "01012345678", "password": "secret1"}
+        assert client.post("/api/register", json=details).status_code == 200
+        client.post("/api/logout", json={})
+        monkeypatch.setattr(config, "OPEN_SIGNUP", False)
+        assert client.get("/api/entry").json() == {"signup": False}
+        for path in ("/api/guest", "/api/register"):
+            shut = client.post(path, json=details | {"phone": "01012345679"})
+            assert shut.status_code == 403 and "المنصة" in shut.json()["detail"] and not shut.cookies
+        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
+        assert client.post("/api/login", json=details).status_code == 200  # older accounts still sign in
 
 
 def test_http_api_roundtrip(conn):

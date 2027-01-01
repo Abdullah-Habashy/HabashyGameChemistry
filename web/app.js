@@ -371,7 +371,7 @@ window.addEventListener("popstate", (e) => {
 });
 
 // The student's numbers are read after the last answers have been saved (or after a short wait on a bad network).
-async function refreshMe() { await Promise.race([saving, wait(2500)]); state.me = await api("/api/me"); }
+async function refreshMe() { await Promise.race([saving, wait(2500)]); state.me = await api("/api/me"); state.signup = state.me.signup; }
 
 async function go(view) {
   stopPlayTimers();
@@ -503,7 +503,7 @@ function viewBatch() {
     <div class="picks batches">${camp.batches.map((b) => b.closed
       ? pick("pickBatch", b.id, `<b>${esc(b.label)}</b><small>${LOCK_IC}بدأت قبل كده: للحسابات المسجلة بس</small>`, false, "disabled", "shut")
       : pick("pickBatch", b.id, `<b>${esc(b.label)}</b><small>${esc(b.range)}</small>`, b.id === state.batchPick)).join("")}</div>
-    ${camp.batches.some((b) => b.closed) ? `<p class="note">دفعتك من اللي بدأوا؟ <button class="link" data-action="authTab" data-tab="register">اعمل حساب برقم موبايلك</button> وبعدها اخترها.</p>` : ""}
+    ${state.signup && camp.batches.some((b) => b.closed) ? `<p class="note">دفعتك من اللي بدأوا؟ <button class="link" data-action="authTab" data-tab="register">اعمل حساب برقم موبايلك</button> وبعدها اخترها.</p>` : ""}
     <button class="btn big block" data-action="confirmBatch" ${state.batchPick ? "" : "disabled"}>تأكيد الدفعة</button>
     <p class="note">الاختيار مرة واحدة. لو اخترت غلط، تغيير الدفعة من المدرس بس.</p></div>`;
 }
@@ -535,18 +535,21 @@ function campTable() {
 }
 
 // ---------------------------------------------------------------- auth
-function showAuth(tab = "login", error = "") {
+// Closed sign-up (HG_OPEN_SIGNUP=0): the platform is the way in, and only older accounts see the form.
+async function showAuth(tab = "", error = "") {
   $("#topbar").hidden = true; $("#nav").hidden = true;
+  if (state.signup === undefined) state.signup = await api("/api/entry").then((r) => r.signup, () => false);
+  if (!state.signup && tab !== "login") { showGate(); return; }
   const reg = tab === "register";
   app.innerHTML = `<div class="auth">
     <div class="auth-hero"><div class="auth-art"><img src="/static/img/driver.webp" alt=""></div>
       <h1>سباق الكيمياء</h1>
       <p class="sub">حل أسرع، اتقدّم في الترتيب، واكسب لقب الباب</p></div>
     <div class="card">
-      <div class="tabs fill">
+      ${!state.signup ? "" : `<div class="tabs fill">
         <button class="${reg ? "" : "on"}" data-action="authTab" data-tab="login">دخول</button>
         <button class="${reg ? "on" : ""}" data-action="authTab" data-tab="register">حساب جديد</button>
-      </div>
+      </div>`}
       ${error ? `<div class="error">${esc(error)}</div>` : ""}
       <form id="auth-form">
         ${reg ? `<label>الاسم (ثنائي على الأقل) — هيظهر في لوحة الشرف</label><input type="text" name="name" maxlength="40" required autocomplete="name">` : ""}
@@ -555,7 +558,7 @@ function showAuth(tab = "login", error = "") {
         <button class="btn block">${reg ? "إنشاء الحساب" : "دخول"}</button>
       </form>
     </div>
-    ${state.me ? "" : `<button class="btn ghost block skip" data-action="guest">تجاوز</button>
+    ${!state.signup ? `<button class="btn ghost block skip" data-action="authTab" data-tab="">رجوع</button>` : state.me ? "" : `<button class="btn ghost block skip" data-action="guest">تجاوز</button>
     <p class="muted skip-note">دخول من غير تسجيل: تحل عادي، بس مش هتظهر في لوحة الشرف.</p>`}</div>`;
   $("#auth-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -565,6 +568,13 @@ function showAuth(tab = "login", error = "") {
       await start();
     } catch (err) { showAuth(tab, err.message); }
   });
+}
+
+function showGate() {
+  app.innerHTML = `<div class="auth"><div class="auth-hero"><div class="auth-art"><img src="/static/img/driver.webp" alt=""></div><h1>سباق الكيمياء</h1></div>
+    <div class="card"><h3>الدخول من المنصة</h3><p>افتح درس «سباق الكيمياء» من حسابك على المنصة، وهتدخل على طول.</p>
+    <button class="btn block" data-action="toPlatform">افتح المنصة</button></div>
+    <button class="btn ghost block skip" data-action="authTab" data-tab="login">عندي حساب قديم هنا</button></div>`;
 }
 
 // Students of the platform have no password here: their lesson is the way in.
@@ -711,7 +721,7 @@ async function viewHome() {
     </div>
     ${fuelHome()}
     ${campTable()}
-    ${me.role === "guest" ? `<div class="card"><p>أنت داخل كزائر: مش بتظهر في لوحة الشرف ومش بتكسب ألقاب، ولو خرجت تقدّمك بيضيع.</p>
+    ${me.role === "guest" && state.signup ? `<div class="card"><p>أنت داخل كزائر: مش بتظهر في لوحة الشرف ومش بتكسب ألقاب، ولو خرجت تقدّمك بيضيع.</p>
       <button class="btn block" data-action="authTab" data-tab="register">اعمل حساب واحفظ تقدّمك</button></div>` : ""}
     ${pushCard()}
     ${titles.length ? `<div class="card"><h3>${ic("laurel")}ألقابك</h3>${titles.map((c) => `

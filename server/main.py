@@ -82,9 +82,21 @@ def _set_cookie(response: Response, token: str) -> None:
 
 # ---------------------------------------------------------------- accounts
 
+def _need_open_signup() -> None:
+    if not config.OPEN_SIGNUP:
+        raise HTTPException(403, "الدخول من المنصة بس. افتح درس «سباق الكيمياء» من حسابك على المنصة.")
+
+
+@app.get("/api/entry")
+def entry():
+    """What the sign-in screen may offer."""
+    return {"signup": config.OPEN_SIGNUP}
+
+
 @app.post("/api/register")
 def register(response: Response, data: dict = Body(...), conn=Depends(get_conn),
              token: str | None = Cookie(default=None, alias=COOKIE)):
+    _need_open_signup()
     details = (data.get("name", ""), data.get("phone", ""), data.get("password", ""))
     visitor = auth.user_for_token(conn, token)
     if visitor is not None and visitor["role"] == "guest":
@@ -97,6 +109,7 @@ def register(response: Response, data: dict = Body(...), conn=Depends(get_conn),
 
 @app.post("/api/guest")
 def guest(response: Response, conn=Depends(get_conn)):
+    _need_open_signup()
     _set_cookie(response, auth.new_session(conn, auth.create_guest(conn)))
     return {"ok": True}
 
@@ -141,6 +154,7 @@ def me(user=Depends(current_user), conn=Depends(get_conn)):
         and conn.execute("SELECT 1 FROM feedback WHERE user_id=? AND kind='rating'", (user["id"],)).fetchone() is None
     )
     reminder = conn.execute("SELECT due_ts FROM reminders WHERE user_id=?", (user["id"],)).fetchone()
+    profile["signup"] = config.OPEN_SIGNUP
     profile["platform"] = user["platform_id"] is not None
     profile["phone"] = auth.shown_phone(user)
     profile["kept"] = platform.kept(conn, user["id"])

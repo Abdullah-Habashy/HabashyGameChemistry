@@ -133,7 +133,7 @@ def login(conn: sqlite3.Connection, phone: str, password: str) -> int:
             raise AuthError(f"محاولات دخول خاطئة كثيرة على الرقم ده. حاول تاني بعد {wait} دقيقة.")
     row = conn.execute("SELECT id, pw_hash FROM users WHERE phone=?", (phone,)).fetchone()
     if row is None:
-        raise AuthError("مفيش حساب بالرقم ده. اتأكد من الرقم أو اعمل حساب جديد.")
+        raise AuthError("مفيش حساب بالرقم ده. اتأكد من الرقم. لو أنت طالب على المنصة، ادخل من درس «سباق الكيمياء» هناك.")
     if not verify_password(password or "", row["pw_hash"]):
         with _failures_lock:
             _failures.setdefault(phone, []).append(now)

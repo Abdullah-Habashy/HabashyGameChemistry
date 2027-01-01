@@ -69,6 +69,9 @@ PLATFORM_ITEMS = {
     1495: "",  # trial lesson in the foundation course 2027
 }
 
+# Who may come in without the platform: 0 = nobody new (no guests, no new accounts; older accounts still sign in), 1 = anyone.
+OPEN_SIGNUP = os.environ.get("HG_OPEN_SIGNUP", "0") == "1"
+
 SESSION_DAYS = 30
 BOARD_SIZE = 50
 BOARD_CACHE_SECONDS = 20
