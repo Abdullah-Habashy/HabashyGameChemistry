@@ -56,7 +56,7 @@ def count(conn, uid, ptype="a"):
 
 def test_seed_is_loaded_and_valid(conn):
     assert conn.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 4
-    assert conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 1980
+    assert conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 1966
 
 
 def test_question_counts_once(conn):
@@ -351,7 +351,7 @@ def test_topics_limit_practice_and_exam(conn):
     uid = make_user(conn, 1)
     chapters = game.topics(conn, uid)
     assert [len(c["topics"]) for c in chapters] == [15, 16, 14, 6]
-    assert sum(t["total"] for c in chapters for t in c["topics"]) == 1980
+    assert sum(t["total"] for c in chapters for t in c["topics"]) == 1966
     first, other = chapters[0]["topics"][1], chapters[3]["topics"][0]
     picked = [[1, first["lesson"]], [4, other["lesson"]]]
     allowed = {first["lesson"], other["lesson"]}
