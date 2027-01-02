@@ -383,7 +383,6 @@ async function go(view) {
     if (view !== "play-run") await refreshMe();
     drawShell(); drawDevBar();
     if (needsBatch()) return viewBatch();
-    if (needsFuel()) return viewFuel();
     if (state.me.ask_experience) return viewRate();
     await VIEWS[view]();
   } catch (e) { if (state.me) { app.innerHTML = `<div class="error">${esc(e.message)}</div>`; } }
@@ -417,7 +416,7 @@ function drawDevBar() {
     <input type="date" id="dev-date" value="${esc(t)}"><button class="btn small" data-action="devDate">اعتبره النهارده</button>
     ${t ? `<button class="btn small ghost" data-action="devReal">التاريخ الحقيقي</button>` : ""}
     <button class="btn small ghost" data-action="devBatch">اختار الدفعة من جديد</button>
-    ${state.me.fuel ? `<button class="btn small ghost" data-action="devFuelShow">ورّيني جملة البنزين</button><button class="btn small ghost" data-action="devFuelReset">رجّع شاشة البنزين</button>` : ""}
+    ${state.me.fuel ? `<button class="btn small ghost" data-action="devFuelShow">ورّيني جملة البنزين</button>` : ""}
     ${state.me.role === "teacher" ? "" : `<button class="btn small ghost" data-action="devRate">ورّيني شاشة التقييم</button>`}
     <button class="link" data-action="devOff">اقفل الوضع</button>`;
 }
@@ -428,11 +427,10 @@ async function devCall(body) {
 // ---------------------------------------------------------------- reserve fuel: the student's own lines
 // Up to three lines the student writes about why they study. They come back as a quiet card at three
 // moments: the day's first visit to the play page, a run of wrong answers, and pressing pause.
-const needsFuel = () => Boolean(state.me && state.me.fuel && !state.me.fuel.asked);
 const oneLine = (s) => String(s || "").trim().replace(/\s+/g, " ");
-// The first screen (asked once, "بعدين" skips it) and the editor opened from "بياناتي" are the same card.
+// The editor of these lines, opened from "بياناتي" only: entering the app shows one screen, the daily rating.
 function viewFuel() {
-  const f = state.me.fuel, first = !f.asked;
+  const f = state.me.fuel;
   if (!state.fuelDraft) state.fuelDraft = [...f.phrases];
   const d = state.fuelDraft, full = d.length >= f.max;
   app.innerHTML = `<div class="card fuel-edit"><h2>حط شوية بنزين احتياطي في الشنطة</h2>
@@ -443,10 +441,8 @@ function viewFuel() {
     <p class="note">الجملة دي ليك، والدكتور بس اللي ممكن يشوفها.</p>
     ${d.map((t, i) => `<div class="fuel-line"><span class="grow">«${esc(t)}»</span><button class="link" data-action="fuelDrop" data-i="${i}" title="امسح الجملة">✕</button></div>`).join("")}
     <p class="muted">${num(d.length)} من ${num(f.max)} جمل · كل جملة لحد ${num(f.chars)} حرف</p>
-    <button class="btn big block" data-action="fuelSave" ${first && !d.length ? "disabled" : ""} id="fuel-save">${first ? "حطهم في الشنطة" : "حفظ"}</button>
-    <button class="link fuel-later" data-action="${first ? "fuelSkip" : "fuelCancel"}">${first ? "بعدين" : "إلغاء"}</button></div>`;
-  // Typing a line is enough to save it: the student does not have to press "زوّد" first.
-  const inp = $("#fuel-text"); if (inp) inp.oninput = () => { $("#fuel-save").disabled = first && !d.length && !oneLine(inp.value); };
+    <button class="btn big block" data-action="fuelSave" id="fuel-save">حفظ</button>
+    <button class="link fuel-later" data-action="fuelCancel">إلغاء</button></div>`;
 }
 function fuelHome() {
   const f = state.me.fuel;
@@ -487,10 +483,6 @@ function showFuel(moment, then) {
   const f = state.me && state.me.fuel;
   if (!f || !f.phrases.length || $("#fuel-pop")) { if (then) then(); return; }
   api("/api/fuel/show", { moment }).then((r) => { if (r.text) fuelPop(r.text, then); else if (then) then(); }).catch(() => { if (then) then(); });
-}
-function fuelDay() {
-  const f = state.me.fuel;
-  if (f && f.first_today && f.phrases.length) { f.first_today = false; showFuel("day"); }
 }
 const fuelSay = (list) => (list || []).map((t) => `<small class="fuel-say">«${esc(t)}»</small>`).join("");
 
@@ -848,7 +840,6 @@ function pauseCard(p) {
 }
 
 async function viewPlay() {
-  fuelDay();
   const paused = loadPause();
   app.innerHTML = `${paused ? pauseCard(paused) : ""}${campLine()}
     <div class="card"><h2>${ic("track")}اختر الحلبة</h2><div id="play-picks"></div>
@@ -1358,7 +1349,6 @@ const ACTIONS = {
   devReal: () => devCall({ today: "" }),
   devBatch: () => devCall({ reset_batch: true }),
   devFuelShow: () => (state.me.fuel.phrases.length ? showFuel("dev") : toast("مفيش جمل على الحساب ده. اكتب جملة من «بياناتي» الأول.", "bad")),
-  devFuelReset: () => { state.fuelDraft = null; devCall({ reset_fuel: true }); },
   fuelPreset: (el) => { const d = state.fuelDraft, i = d.indexOf(el.dataset.v); if (i >= 0) d.splice(i, 1); else d.push(el.dataset.v); viewFuel(); },
   fuelAdd: () => { const t = oneLine($("#fuel-text").value); if (!t) return toast("اكتب الجملة الأول.", "bad"); if (!state.fuelDraft.includes(t)) state.fuelDraft.push(t); viewFuel(); },
   fuelDrop: (el) => { state.fuelDraft.splice(Number(el.dataset.i), 1); viewFuel(); },
@@ -1366,15 +1356,14 @@ const ACTIONS = {
   phoneEdit: async () => { state.phoneEdit = true; await viewHome(); const i = $("#phone-form input"); if (i) i.focus(); },
   fuelEdit: () => { state.fuelDraft = null; viewFuel(); window.scrollTo(0, 0); },
   fuelCancel: () => { state.fuelDraft = null; go("home"); },
-  fuelSkip: async () => { try { await api("/api/fuel/skip", {}); state.fuelDraft = null; await go(rootView()); } catch (e) { fail(e); } },
   fuelSave: async () => {
-    const list = [...state.fuelDraft], typed = oneLine(($("#fuel-text") || {}).value), first = !state.me.fuel.asked;
+    const list = [...state.fuelDraft], typed = oneLine(($("#fuel-text") || {}).value);
     if (typed && !list.includes(typed)) list.push(typed);
     try {
       await api("/api/fuel", { phrases: list });
       state.fuelDraft = null;
       toast(list.length ? "اتحطوا في الشنطة." : "الشنطة فاضية دلوقتي.", "ok");
-      await go(first ? rootView() : "home");
+      await go("home");
     } catch (e) { fail(e); }
   },
   devOff: async () => { await devCall({ today: "" }); store.removeItem(DEV_STORE); drawDevBar(); toast("اتقفل وضع المطوّر على الجهاز ده."); },

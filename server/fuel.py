@@ -1,8 +1,7 @@
 """Reserve fuel: up to three lines a student writes to remind themselves why they study.
 
-The lines are the student's own. They are shown back to that student at three moments (the first
-time the play page opens in a day, after a run of wrong answers, and on pausing), one line at a
-time in turn. No other student sees them and they are on no board; only the teacher reads them.
+The lines are the student's own. They are shown back to that student at two moments
+(after a run of wrong answers, and on pausing), one line at a time in turn. No other student sees them and they are on no board; only the teacher reads them.
 """
 import sqlite3
 
