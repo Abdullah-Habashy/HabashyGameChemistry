@@ -175,8 +175,8 @@ def choose_batch(data: dict = Body(...), user=Depends(student), conn=Depends(get
 
 @app.get("/api/plan")
 def plan(user=Depends(student), conn=Depends(get_conn)):
-    """The achievement tab: the 30 days and what the student finished of each."""
-    return camp.plan(conn, user)
+    """The achievement tab: its days and what the student finished of each."""
+    return camp.tab(conn, user)
 
 
 @app.post("/api/plan/mark")

@@ -818,7 +818,7 @@ def test_camp_lessons_give_a_known_batch():
 
 
 def test_achievement_tab_ticks(conn, monkeypatch):
-    """The 30 days show with the schedule's lock off, the lesson is ticked by hand and the solving by answering."""
+    """The days show with the schedule's lock off, the lesson is ticked by hand and the solving by answering."""
     monkeypatch.setattr(config, "CAMP_TODAY", "2027-01-12")  # day 9 of the 2 January batch: a revision day
     client = TestClient(app)
     assert client.post("/api/register", json={"name": "طالب الإنجاز", "phone": "01000008888", "password": "secret1"}).status_code == 200
@@ -835,7 +835,7 @@ def test_achievement_tab_ticks(conn, monkeypatch):
         for q in conn.execute("SELECT * FROM questions WHERE chapter_id=? AND lesson=? AND active=1", (chapter_id, lesson)).fetchall():
             game.answer(conn, me["id"], q["id"], wrong_choice(q), now=T0)
     days = client.get("/api/plan").json()["days"]
-    assert len(days) == 30 and days[8]["today"]
+    assert [d["n"] for d in days] == list(range(1, 10)) and days[8]["today"]  # chapter one only
     assert [d["n"] for d in days if d["watched"]] == [1, 9] and [d["n"] for d in days if d["solved"]] == [1, 9]
     teacher = TestClient(app)
     teacher.cookies.set("hg_session", auth.new_session(conn, make_user(conn, 78, role="teacher")))

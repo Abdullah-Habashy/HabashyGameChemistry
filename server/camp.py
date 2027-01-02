@@ -59,6 +59,9 @@ SCHEDULE = (
     (0, (), "مراجعة شاملة على الأربعة أبواب وتصحيح الغلط"),
 )
 
+# The achievement tab lists the days of these chapters only. Add 2, 3, 4 and 0 (shared revision) to show the rest.
+TAB_CHAPTERS = (1,)
+
 
 def on() -> bool:
     return bool(config.CAMP_ON)
@@ -225,6 +228,14 @@ def plan(conn: sqlite3.Connection, user) -> dict:
             "total": total, "done": done, "finished": finished, "topics": pairs,
             "watched": (i + 1, "watch") in marks, "solved": finished or (not pairs and (i + 1, "solve") in marks),
         })
+    return out
+
+
+def tab(conn: sqlite3.Connection, user) -> dict:
+    """The achievement tab: the plan cut down to the chapters it shows."""
+    out = plan(conn, user)
+    if "days" in out:
+        out["days"] = [d for d in out["days"] if SCHEDULE[d["n"] - 1][0] in TAB_CHAPTERS]
     return out
 
 

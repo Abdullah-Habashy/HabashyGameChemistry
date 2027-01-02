@@ -518,7 +518,7 @@ function campLine() {
   return `<div class="card camp-line"><div class="row"><b class="grow">${esc(camp.label)} · ${head}</b><button class="link" data-go="plan">الجدول كله</button></div>
     <p>${fmt(d.task)}<span class="muted">${state_}</span></p></div>`;
 }
-// The achievement tab: the 30 days, each with two ticks. The lesson is ticked by hand; the solving ticks itself
+// The achievement tab: the days of the plan, each with two ticks. The lesson is ticked by hand; the solving ticks itself
 // once every question of the day has been answered, and its button leads to those questions until then.
 async function viewPlan() {
   state.plan = await api("/api/plan");
@@ -533,7 +533,7 @@ function drawPlan() {
   const cell = (d, kind, on, label, inside = "") => `<button class="tick ${on ? "on" : ""}" data-action="planTick" data-v="${d.n}" data-kind="${kind}"
     aria-pressed="${on}" aria-label="${label} يوم ${num(d.n)}"><i>${on ? "✓" : inside}</i><small>${label}</small></button>`;
   app.innerHTML = pageHead("flags", "الإنجاز", esc(plan.label)) + `<div class="card">
-    <b>${plan.day ? `خلصت ${num(full)} من ${num(days.length)} يوم` : `دفعتك تبدأ يوم ${esc(plan.starts)}`}</b>
+    <b>${plan.day ? `خلصت ${num(full)} من ${num(days.length)} ${days.length > 10 ? "يوم" : "أيام"}` : `دفعتك تبدأ يوم ${esc(plan.starts)}`}</b>
     <div class="progress plan-bar"><i style="width:${Math.round(100 * full / days.length)}%"></i></div>
     <p class="muted">علّم على «الشرح» لما تخلص الفيديو. علامة «الحل» بتيجي لوحدها لما تجاوب كل أسئلة اليوم.</p>
     <div class="camp-days">${days.map((d) => `<div class="camp-day ${d.open ? "" : "closed"} ${d.today ? "now" : ""} ${d.watched && d.solved ? "fin" : ""}"><span class="camp-n">${num(d.n)}</span>
@@ -541,7 +541,7 @@ function drawPlan() {
       ${cell(d, "watch", d.watched, "الشرح")}${cell(d, "solve", d.solved, "الحل", d.review || !d.done ? "" : num(Math.min(99, Math.floor(100 * d.done / d.total))) + "٪")}</div>`).join("")}</div></div>`;
 }
 async function planTick(el) {
-  const d = state.plan.days[Number(el.dataset.v) - 1], kind = el.dataset.kind;
+  const d = state.plan.days.find((x) => x.n === Number(el.dataset.v)), kind = el.dataset.kind;
   const jump = kind === "solve" && !d.review;
   if (!d.open && !(jump && !state.me.camp)) return toast(`اليوم ده لسه ما جاش: ميعاده ${d.date}.`, "bad");
   if (jump) {
