@@ -809,3 +809,9 @@ def test_platform_student_adds_a_phone_the_teacher_sees(conn, lesson):
     assert student.get("/api/me").json()["phone"] == "01012345678"
     assert client.post("/api/login", json={"phone": "01012345678", "password": "secret1"}).status_code == 200
     assert {s["name"] for s in camp.find_students(conn, "01012345678")} == {"علي حسن", "أحمد علي"}
+
+
+def test_camp_lessons_give_a_known_batch():
+    """A lesson linked to a batch that does not exist would stop its students at the door."""
+    assert config.PLATFORM_ITEMS[1523] == camp.BATCHES[0]
+    assert all(batch == "" or batch in camp.BATCHES for batch in config.PLATFORM_ITEMS.values())

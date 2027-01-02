@@ -67,6 +67,7 @@ FUEL_WRONG_RUN = 3
 PLATFORM_LESSON_URL = os.environ.get("HG_PLATFORM_LESSON_URL", "https://api.abdullah-habashy.com/v1/academy/scorm")
 PLATFORM_ITEMS = {
     1495: "",  # trial lesson in the foundation course 2027
+    1523: "2027-01-02",  # camp course of the 2 January batch, day one: after the lesson, before the solutions
 }
 
 # Who may come in without the platform: 0 = nobody new (no guests, no new accounts; older accounts still sign in), 1 = anyone.
