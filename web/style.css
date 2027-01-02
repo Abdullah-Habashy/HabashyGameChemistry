@@ -530,3 +530,6 @@ p.fuel-say { font-size: 1.05rem; font-weight: 700; }
 .rank-cheer { position: absolute; width: 300px; left: -150px; top: 0; transform: translateY(-50%); display: grid; justify-items: center; text-align: center; padding: 14px 16px; border-radius: 20px; background: rgba(11,16,38,.9); border: 1.5px solid var(--gold); box-shadow: 0 0 30px rgba(255,216,74,.45); animation: pop .35s both; }
 .rank-cheer i { font-style: normal; font-size: 62px; line-height: 1.2; } .rank-cheer strong { font-size: 20px; } .rank-cheer small { color: var(--gold); font-size: 16px; }
 .rank-cheer.title strong { font-size: 34px; line-height: 1.4; } .rank-cheer.star { padding: 8px 14px; } .rank-cheer.star strong { font-size: 17px; }
+/* The way to the titles slider: one wide gold button above the boards, so it is not lost among them. */
+.rank-how { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-bottom: 12px; border: 1.5px solid var(--gold); border-radius: var(--radius); background: var(--gold-soft); color: var(--gold); font-size: 18px; font-weight: 700; }
+.rank-how .ic { color: inherit; } .rank-how.on { background: var(--gold); color: var(--primary-ink); }

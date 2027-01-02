@@ -1076,7 +1076,7 @@ function drawMistakes(pop) {
 }
 
 // ---------------------------------------------------------------- boards
-const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["how", "إزاي تكسب الألقاب؟"], ["accuracy", "الدقة"], ["combo", "صح ورا بعض"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
+const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["accuracy", "الدقة"], ["combo", "صح ورا بعض"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
 const posCell = (rank) => `<span class="pos ${rank <= 3 ? "p" + rank : ""}">${num(rank)}</span>`;
 // The title a total gives, then the symbols collected since it, for example "دايس بنزين 👑⭐⭐". The server holds both lists.
 function rankText(points) {
@@ -1167,7 +1167,8 @@ async function viewBoards() {
       list("أبطال الأسابيع السابقة", h.weeks, (k) => "أسبوع " + dateFmt(k, { day: "numeric", month: "long" })) +
       list("أبطال الشهور السابقة", h.months, (k) => dateFmt(k, { month: "long", year: "numeric" }));
   }
-  app.innerHTML = pageHead("podium", "لوحة الشرف", "مين في المقدمة؟") + `<div class="tabs">${BOARDS.map(([k, label]) => `<button class="${k === b ? "on" : ""}" data-action="boardTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
+  app.innerHTML = pageHead("podium", "لوحة الشرف", "مين في المقدمة؟") +
+    `<button class="rank-how ${b === "how" ? "on" : ""}" data-action="boardTab" data-tab="how">${ic("laurel")}إزاي تكسب الألقاب؟</button><div class="tabs">${BOARDS.map(([k, label]) => `<button class="${k === b ? "on" : ""}" data-action="boardTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
   if (b === "how") bindRankTry();
 }
 
