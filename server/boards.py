@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from . import camp, config, fuel
 from .auth import PHONE_SQL
-from .game import GameError, current_streak
+from .game import GameError, current_streak, total_points
 from .timeutil import day_key, month_key, now_ts, period_keys, previous_months, today, week_key, week_start
 
 _cache: dict = {}
@@ -34,16 +34,20 @@ _ORDER = "c.correct DESC, c.updated_ts ASC, c.user_id ASC"
 
 
 def _with_cars(conn, rows: list[dict]) -> list[dict]:
-    """Add to each board row the highest streak badge (a car) its student has earned."""
+    """Add to each board row the student's highest streak badge (a car) and total points, which give the title."""
     ids = [r["user_id"] for r in rows]
     best: dict[int, int] = {}
+    points: dict[int, float] = {}
     if ids:
         marks = ",".join("?" * len(ids))
         for b in conn.execute(f"SELECT user_id, code FROM badges WHERE code LIKE 'streak%' AND user_id IN ({marks})", ids):
             days = int(b["code"][6:])
             best[b["user_id"]] = max(days, best.get(b["user_id"], 0))
+        points = {c["user_id"]: c["correct"] for c in conn.execute(
+            f"SELECT user_id, correct FROM counts WHERE ptype='a' AND user_id IN ({marks})", ids)}
     for r in rows:
         r["car"] = best.get(r["user_id"])
+        r["points"] = points.get(r["user_id"], 0)
     return rows
 
 
@@ -64,7 +68,7 @@ def period_board(conn, ptype: str, user_id: int) -> dict:
         raise ValueError(f"unknown board period: {ptype!r}")
     pkey = period_keys(today())[ptype]
     rows = _cached(("top", ptype, pkey), config.BOARD_CACHE_SECONDS, lambda: _top(conn, ptype, pkey, config.BOARD_SIZE))
-    return {"period": ptype, "rows": rows, "me": my_rank(conn, ptype, pkey, user_id)}
+    return {"period": ptype, "rows": rows, "me": my_rank(conn, ptype, pkey, user_id), "points": total_points(conn, user_id)}
 
 
 def my_rank(conn, ptype: str, pkey: str, user_id: int) -> dict:
@@ -249,6 +253,9 @@ def profile(conn, user) -> dict:
         "fuel": fuel.view(conn, user),
         "timed_seconds": config.TIMED_SECONDS,
         "timed_points": config.TIMED_POINTS,
+        "points": total_points(conn, uid),
+        "ranks": config.RANKS,
+        "rank_signs": config.RANK_SIGNS,
         "next_streak_badge": next((m for m in sorted(config.STREAK_MILESTONES) if m > current_streak(user)), None),
     }
 

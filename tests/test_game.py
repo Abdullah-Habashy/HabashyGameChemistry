@@ -849,3 +849,24 @@ def test_achievement_tab_ticks(conn, monkeypatch):
     teacher = TestClient(app)
     teacher.cookies.set("hg_session", auth.new_session(conn, make_user(conn, 78, role="teacher")))
     assert teacher.get("/api/plan").status_code == 403
+
+
+def test_points_give_titles_and_symbols(conn):
+    def earned(before, after):
+        ev = game.rank_event(before, after)
+        return ev and (ev["at"], ev["title"], ev["sign"])
+
+    assert earned(8, 9) is None and earned(10, 11.5) is None
+    assert earned(9, 10) == (10, "", "⭐") and earned(9.5, 11) == (10, "", "⭐")
+    assert earned(49, 50) == (50, "منطلق بقوة", "") and earned(199.5, 201) == (200, "دايس بنزين", "")
+    assert [earned(n - 1, n)[2] for n in (210, 250, 260, 300, 350, 390)] == ["⭐", "🚀", "⭐", "👑", "💎", "⭐"]
+    assert earned(1999, 2000)[1] == "أسطورة الكيمياء"
+    assert len(config.RANKS) == 11 and list(config.RANKS) == sorted(config.RANKS)
+
+    uid = make_user(conn, 1)
+    seen = []
+    for q in questions(conn, 1)[:12]:
+        out = game.answer(conn, uid, q["id"], q["correct"])
+        seen.append([e["at"] for e in out["events"] if e["kind"] == "rank"])
+    assert seen == [[]] * 9 + [[10]] + [[]] * 2
+    assert boards.period_board(conn, "a", uid)["rows"][0]["points"] == boards.period_board(conn, "d", uid)["points"] == 12

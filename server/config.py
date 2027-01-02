@@ -39,6 +39,18 @@ TIMED_SECONDS = int(os.environ.get("HG_TIMED_SECONDS", "15"))
 TIMED_GRACE_SECONDS = 5
 TIMED_POINTS = 1.5
 
+# The title a student's total points give, shown beside the name on the boards: (points needed, title).
+RANKS = (
+    (50, "منطلق بقوة"), (200, "دايس بنزين"), (400, "من غير فرامل"), (600, "متسابق محترف"), (800, "ملك السرعة"),
+    (1000, "دماغ ألماظ"), (1200, "كابتن السباق"), (1400, "العبقري"), (1600, "فخر الدفعة"), (1800, "الإمبراطور"),
+    (2000, "أسطورة الكيمياء"),
+)
+# Symbols after the title for the points collected since it, biggest first: (points, symbol, what the student reads).
+RANK_SIGNS = (
+    (150, "💎", "الرمز بقى ماسة"), (100, "👑", "الرمز بقى تاج"), (50, "🚀", "خمس نجوم بقوا صاروخ"), (10, "⭐", "نجمة جديدة"),
+)
+RANK_STEP = 10
+
 EXAM_SECONDS_PER_QUESTION = int(os.environ.get("HG_EXAM_SECONDS", "60"))
 EXAM_GRACE_SECONDS = 20
 EXAM_SIZES = (10, 20, 30)

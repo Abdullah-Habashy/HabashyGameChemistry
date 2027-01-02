@@ -417,7 +417,7 @@ function drawDevBar() {
     ${t ? `<button class="btn small ghost" data-action="devReal">التاريخ الحقيقي</button>` : ""}
     <button class="btn small ghost" data-action="devBatch">اختار الدفعة من جديد</button>
     ${state.me.fuel ? `<button class="btn small ghost" data-action="devFuelShow">ورّيني جملة البنزين</button>` : ""}
-    ${state.me.role === "teacher" ? "" : `<button class="btn small ghost" data-action="devRate">ورّيني شاشة التقييم</button>`}
+    ${state.me.role === "teacher" ? "" : `<button class="btn small ghost" data-action="devRate">ورّيني شاشة التقييم</button><button class="btn small ghost" data-action="devRank">ورّيني احتفال الألقاب</button>`}
     <button class="link" data-action="devOff">اقفل الوضع</button>`;
 }
 async function devCall(body) {
@@ -535,6 +535,20 @@ function drawPlan() {
       <div class="grow"><span class="plan-date">${esc(d.date)}${d.today ? " · النهاردة" : ""}</span><b>${fmt(d.task)}</b></div>
       <div class="ticks">${cell(d, "watch", d.watched, "الشرح")}${cell(d, "solve", d.solved, "الحل", d.review || !d.done ? "" : num(Math.min(99, Math.floor(100 * d.done / d.total))) + "٪")}</div></div>`).join("")}</div></div>`;
 }
+// Confetti, with light rays behind it, thrown from one point of the screen.
+function burst(x, y, pieces = 44, rays = true, ms = 2400) {
+  const fx = document.createElement("div");
+  fx.className = "cheer";
+  fx.style.left = x + "px"; fx.style.top = y + "px";
+  const colors = ["#c6ff3d", "#ffd84a", "#38e8ff", "#ff5c8a", "#fff"];
+  fx.innerHTML = (rays ? `<i class="rays"></i>` : "") + Array.from({ length: pieces }, (_, i) => {
+    const a = Math.random() * Math.PI * 2, far = 90 + Math.random() * 190;
+    return `<b style="--x:${Math.round(Math.cos(a) * far)}px;--y:${Math.round(Math.sin(a) * far - 70)}px;--r:${Math.round(Math.random() * 900 - 450)}deg;background:${colors[i % 5]};animation-delay:${Math.round(Math.random() * 180)}ms"></b>`;
+  }).join("");
+  document.body.append(fx);
+  setTimeout(() => fx.remove(), ms);
+  return fx;
+}
 // A tick that has just turned green: light rays and confetti from the button, with the crowd's cheer.
 function cheer(d, kind) {
   const btn = app.querySelector(`.tick[data-v="${d.n}"][data-kind="${kind}"]`);
@@ -542,16 +556,9 @@ function cheer(d, kind) {
   const box = btn.getBoundingClientRect();
   if (box.top < 90 || box.bottom > innerHeight - 90) btn.scrollIntoView({ block: "center", behavior: "instant" });
   btn.classList.add("lit");
-  const at = btn.getBoundingClientRect(), fx = document.createElement("div");
-  fx.className = "cheer";
-  fx.style.left = at.left + at.width / 2 + "px"; fx.style.top = at.top + at.height / 2 + "px";
-  const colors = ["#c6ff3d", "#ffd84a", "#38e8ff", "#ff5c8a", "#fff"];
-  fx.innerHTML = `<i class="rays"></i>` + Array.from({ length: 44 }, (_, i) => {
-    const a = Math.random() * Math.PI * 2, far = 90 + Math.random() * 190;
-    return `<b style="--x:${Math.round(Math.cos(a) * far)}px;--y:${Math.round(Math.sin(a) * far - 70)}px;--r:${Math.round(Math.random() * 900 - 450)}deg;background:${colors[i % 5]};animation-delay:${Math.round(Math.random() * 180)}ms"></b>`;
-  }).join("");
-  document.body.append(fx);
-  setTimeout(() => { fx.remove(); btn.classList.remove("lit"); }, 2400);
+  const at = btn.getBoundingClientRect();
+  burst(at.left + at.width / 2, at.top + at.height / 2);
+  setTimeout(() => btn.classList.remove("lit"), 2400);
   playFanfare();
   toast(d.watched && d.solved ? `برافو! يوم ${num(d.n)} خلص شرح وحل.` : kind === "watch" ? `برافو! خلصت شرح يوم ${num(d.n)}.` : `برافو! خلصت حل يوم ${num(d.n)}.`, "ok");
 }
@@ -1067,13 +1074,54 @@ function drawMistakes(pop) {
 }
 
 // ---------------------------------------------------------------- boards
-const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["accuracy", "الدقة"], ["combo", "صح ورا بعض"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
+const BOARDS = [["d", "النهاردة"], ["w", "الأسبوع ده"], ["m", "الشهر ده"], ["a", "كل الأوقات"], ["how", "إزاي تكسب الألقاب؟"], ["accuracy", "الدقة"], ["combo", "صح ورا بعض"], ["titles", "ألقاب الأبواب"], ["hall", "قاعة الأبطال"]];
 const posCell = (rank) => `<span class="pos ${rank <= 3 ? "p" + rank : ""}">${num(rank)}</span>`;
+// The title a total gives, then the symbols collected since it, for example "دايس بنزين 👑⭐⭐". The server holds both lists.
+function rankText(points) {
+  const at = Math.floor(points / 10) * 10, top = state.me.ranks.filter((r) => r[0] <= at).pop();
+  let left = at - (top ? top[0] : 0), signs = "";
+  for (const [size, sign] of state.me.rank_signs) for (; left >= size; left -= size) signs += sign;
+  return [top ? top[1] : "", signs].filter(Boolean).join(" ");
+}
+function rankSay(at) {
+  const title = state.me.ranks.find((r) => r[0] === at);
+  if (title) return `لقب جديد: ${title[1]}`;
+  const top = state.me.ranks.filter((r) => r[0] <= at).pop(), since = at - (top ? top[0] : 0), signs = state.me.rank_signs;
+  return (signs.find((s) => s[0] === since) || signs[signs.length - 1])[2];
+}
+const rankTag = (points) => { const t = rankText(points); return t ? `<span class="rank-tag shine">${esc(t)}</span>` : ""; };
+function rankMine(points) {
+  const next = state.me.ranks.find((r) => r[0] > points);
+  return `${rankTag(points) || `<b>أول نجمة عند ${num(10)} نقط</b>`}<p class="muted">معاك ${num(points)} نقطة${next ? ` · فاضلك ${num(next[0] - points)} على لقب «${esc(next[1])}»` : " · وصلت لآخر لقب"}</p>`;
+}
+// A slider and the student's own row, to see what each ten points put beside the name.
+function rankTry() {
+  const start = Math.min(2000, Math.max(10, Math.floor(state.me.points / 10) * 10));
+  return `<div class="card rank-try"><h3>اسحب وشوف اسمك هيظهر إزاي</h3><p class="rank-n"><b id="rank-n"></b> نقطة</p>
+    <input type="range" id="rank-range" min="10" max="2000" step="10" value="${start}" aria-label="عدد النقط"><p id="rank-say" aria-live="polite"></p></div>
+    <div class="card tower"><div class="board-row me"><span class="grow name">${esc(state.me.name)}<span class="rank-tag shine" id="rank-show"></span></span><span class="score" id="rank-score"></span></div></div>`;
+}
+function bindRankTry() {
+  const range = $("#rank-range");
+  const draw = () => { const at = Number(range.value); $("#rank-n").textContent = $("#rank-score").textContent = num(at); $("#rank-show").textContent = rankText(at); $("#rank-say").textContent = rankSay(at); };
+  range.addEventListener("input", draw); draw();
+}
+// Ten more points: a small burst for a star, a bigger one for a rocket, crown or diamond, the biggest for a title.
+// It never takes a tap, so a question with a running timer stays usable under it.
+function cheerRank(ev) {
+  const star = !ev.title && ev.sign === "⭐", at = rankText(ev.at);
+  const fx = burst(innerWidth / 2, innerHeight * (star ? 0.16 : 0.4), ev.title ? 70 : star ? 16 : 40, Boolean(ev.title), ev.title ? 2400 : star ? 1500 : 1700);
+  const say = document.createElement("div");
+  say.className = `rank-cheer ${ev.title ? "title" : star ? "star" : ""}`;
+  say.innerHTML = ev.title ? `<small>لقب جديد</small><strong class="shine">${esc(ev.title)}</strong>` : `${star ? "" : `<i>${ev.sign}</i>`}<strong class="shine">${esc(at)}</strong>`;
+  fx.append(say);
+  if (!star) playFanfare();
+}
 // A board reads like a race classification: place, name, the gap to the one ahead, and the score.
 function boardRows(rows, value, gap = null) {
   if (!rows.length) return `<div class="empty">اللوحة لسه فاضية. كن أول اسم فيها!</div>`;
   return rows.map((r, k) => `<div class="board-row ${r.rank <= 3 ? "p" + r.rank : ""} ${r.user_id === state.me.id ? "me" : ""}">${posCell(r.rank)}
-    <span class="grow name">${esc(r.name)}${r.user_id === state.me.id ? " (أنت)" : ""}${carTag(r.car)}${r.streak ? ` <span class="muted streak-tag">${ic("speedometer", "sm")}${num(r.streak)}</span>` : ""}</span>
+    <span class="grow name">${esc(r.name)}${r.user_id === state.me.id ? " (أنت)" : ""}${carTag(r.car)}${r.streak ? ` <span class="muted streak-tag">${ic("speedometer", "sm")}${num(r.streak)}</span>` : ""}${rankTag(r.points)}</span>
     ${gap ? `<span class="gap" title="الفرق عن اللي قدامه">${k ? gap(rows[k - 1], r) : ""}</span>` : ""}<span class="score">${value(r)}</span></div>`).join("");
 }
 const pointsGap = (ahead, r) => { const d = Math.round(10 * (ahead.correct - r.correct)) / 10; return d ? "\u2212" + num(d) : "="; };
@@ -1082,9 +1130,10 @@ const dateFmt = (key, opts) => new Date(key + (key.length === 7 ? "-01" : "") + 
 async function viewBoards() {
   const b = state.board;
   let body = "";
-  if (["d", "w", "m", "a"].includes(b)) {
+  if (b === "how") body = rankTry();
+  else if (["d", "w", "m", "a"].includes(b)) {
     const data = await api(`/api/board/period/${b}`);
-    body = (state.me.role === "student" ? `<div class="card rank-card">${rankLine(data.me, "ترتيبك")}</div>` : "") +
+    body = (state.me.role === "teacher" ? "" : `<div class="card rank-mine">${rankMine(data.points)}</div>`) + (state.me.role === "student" ? `<div class="card rank-card">${rankLine(data.me, "ترتيبك")}</div>` : "") +
       `<div class="card tower">${boardRows(data.rows, (r) => num(r.correct), pointsGap)}</div>
        <p class="muted">الترتيب بالنقط: السؤال الصح بنقطة، وبـ ${num(state.me.timed_points)} نقطة لو حلّيته في «ابدأ بوقت». كل سؤال بيتحسب مرة واحدة، وعند التساوي الأسبق هو الأعلى.</p>`;
   } else if (b === "accuracy") {
@@ -1117,6 +1166,7 @@ async function viewBoards() {
       list("أبطال الشهور السابقة", h.months, (k) => dateFmt(k, { month: "long", year: "numeric" }));
   }
   app.innerHTML = pageHead("podium", "لوحة الشرف", "مين في المقدمة؟") + `<div class="tabs">${BOARDS.map(([k, label]) => `<button class="${k === b ? "on" : ""}" data-action="boardTab" data-tab="${k}">${label}</button>`).join("")}</div>${body}`;
+  if (b === "how") bindRankTry();
 }
 
 // ---------------------------------------------------------------- notifications
@@ -1434,6 +1484,8 @@ const ACTIONS = {
         toast(cup ? `كاس جديد: ${cup[1]} (${num(cup[0])} صح ورا بعض)` : ev.text, "gold");
       });
       if (shown.some((ev) => ev.kind !== "goal")) playFanfare(0.75);
+      const earned = saved.events.find((ev) => ev.kind === "rank");
+      if (earned) cheerRank(earned);
     }).catch(fail);
   },
   // One chapter at a time: picking another one drops the first and its topics.
@@ -1509,6 +1561,11 @@ const ACTIONS = {
     } catch (e) { el.disabled = false; fail(e); }
   },
   devRate: () => viewRate(),
+  // Each tap shows the next celebration: star, rocket, crown, diamond, then a title.
+  devRank: () => {
+    const at = [210, 250, 300, 350, 400][state.devRank = ((state.devRank ?? -1) + 1) % 5], title = state.me.ranks.find((r) => r[0] === at);
+    cheerRank({ at, title: title ? title[1] : "", sign: title ? "" : state.me.rank_signs.find((s) => s[0] === at - 200)[1] });
+  },
   skipExperience: async () => {
     try { await api("/api/feedback", { kind: "rating", rating: null }); await endExperience(""); } catch (e) { fail(e); }
   },

@@ -8,6 +8,7 @@ Scoring rules
 - Accuracy and the combo use first attempts only.
 - The boards rank by points: a counted answer is 1 point, or TIMED_POINTS when it was given
   inside the time limit of a question served with a timer.
+- Every RANK_STEP points of the all-time total add a symbol beside the name, and some of them a new title.
 - Choice DONT_KNOW ("I don't know") is recorded as a wrong answer.
 """
 import base64
@@ -227,6 +228,24 @@ def _bump_counts(conn, user_id: int, now: int, points: float = 1) -> None:
         )
 
 
+def total_points(conn, user_id: int) -> float:
+    row = conn.execute("SELECT SUM(correct) AS n FROM counts WHERE user_id=? AND ptype='a'", (user_id,)).fetchone()
+    return row["n"] or 0
+
+
+def rank_event(before: float, after: float) -> dict | None:
+    """What the student earns when the total passes a multiple of RANK_STEP: a new title, or one more symbol."""
+    at = int(after // config.RANK_STEP) * config.RANK_STEP
+    if at <= before:
+        return None
+    for need, title in config.RANKS:
+        if before < need <= at:
+            return {"kind": "rank", "at": need, "title": title, "sign": "", "text": f"لقب جديد: {title}"}
+    since = at - max((need for need, _title in config.RANKS if need <= at), default=0)
+    sign, text = next(((s, t) for size, s, t in config.RANK_SIGNS if size == since), config.RANK_SIGNS[-1][1:])
+    return {"kind": "rank", "at": at, "title": "", "sign": sign, "text": f"{text} {sign}"}
+
+
 def _check_title(conn, user: sqlite3.Row, chapter_id: int, now: int, events: list) -> None:
     if user["role"] != "student":
         return
@@ -365,6 +384,10 @@ def _apply_answer(conn, user: sqlite3.Row, question: sqlite3.Row, choice: int, m
     )
     if counted:
         _bump_counts(conn, uid, now, points)
+        total = total_points(conn, uid)
+        earned = rank_event(total - points, total)
+        if earned:
+            events.append(earned)
         conn.execute(
             "UPDATE user_chapter SET correct = correct + 1, updated_ts = ? WHERE user_id=? AND chapter_id=?",
             (now, uid, chapter_id),
