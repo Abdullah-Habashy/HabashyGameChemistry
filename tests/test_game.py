@@ -815,3 +815,28 @@ def test_camp_lessons_give_a_known_batch():
     """A lesson linked to a batch that does not exist would stop its students at the door."""
     assert config.PLATFORM_ITEMS[1523] == camp.BATCHES[0]
     assert all(batch == "" or batch in camp.BATCHES for batch in config.PLATFORM_ITEMS.values())
+
+
+def test_achievement_tab_ticks(conn, monkeypatch):
+    """The 30 days show with the schedule's lock off, the lesson is ticked by hand and the solving by answering."""
+    monkeypatch.setattr(config, "CAMP_TODAY", "2027-01-12")  # day 9 of the 2 January batch: a revision day
+    client = TestClient(app)
+    assert client.post("/api/register", json={"name": "طالب الإنجاز", "phone": "01000008888", "password": "secret1"}).status_code == 200
+    me = client.get("/api/me").json()
+    assert me["camp"] is None  # the lock is off, and it stays off
+    mark = lambda day, kind, on=True: client.post("/api/plan/mark", json={"day": day, "kind": kind, "on": on}).status_code  # noqa: E731
+    plan = client.get("/api/plan").json()
+    assert plan["batch"] == "" and len(plan["batches"]) == 3 and mark(1, "watch") == 400
+    assert client.post("/api/batch", json={"batch": "2027-01-02"}).status_code == 200
+    assert mark(1, "watch") == 200 and mark(1, "watch") == 200 and mark(2, "watch") == 200 and mark(2, "watch", False) == 200
+    assert mark(9, "solve") == 200 and mark(9, "watch") == 200
+    assert [mark(1, "solve"), mark(10, "watch"), mark(31, "watch"), mark("1", "watch"), mark(1, "other")] == [400] * 5
+    for chapter_id, lesson in camp.day_pairs(conn)[0]:
+        for q in conn.execute("SELECT * FROM questions WHERE chapter_id=? AND lesson=? AND active=1", (chapter_id, lesson)).fetchall():
+            game.answer(conn, me["id"], q["id"], wrong_choice(q), now=T0)
+    days = client.get("/api/plan").json()["days"]
+    assert len(days) == 30 and days[8]["today"]
+    assert [d["n"] for d in days if d["watched"]] == [1, 9] and [d["n"] for d in days if d["solved"]] == [1, 9]
+    teacher = TestClient(app)
+    teacher.cookies.set("hg_session", auth.new_session(conn, make_user(conn, 78, role="teacher")))
+    assert teacher.get("/api/plan").status_code == 403

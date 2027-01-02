@@ -56,7 +56,7 @@ body[data-scene=""] #scene::before { background-image: url(/static/img/track.jpg
 body[data-scene="mistakes"] #scene::before { background-image: url(/static/img/garage.jpg); opacity: .55; }
 body[data-scene="boards"] #scene::before { background-image: url(/static/img/podium.jpg); opacity: .5; }
 body[data-scene="notifications"] #scene::before, body[data-scene="teacher"] #scene::before { background-image: url(/static/img/garage.jpg); opacity: .35; }
-body[data-scene="home"] #scene::before { background-image: url(/static/img/track.jpg); opacity: .3; }
+body[data-scene="home"] #scene::before, body[data-scene="plan"] #scene::before { background-image: url(/static/img/track.jpg); opacity: .3; }
 @keyframes drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.1) translate(-2%, 1.5%); } }
 /* The racer's card: a driver stands on the far side of the name, like an athlete's profile. */
 /* The driver stands on the left of the profile card, head above its top edge, and breathes.
@@ -439,6 +439,12 @@ body { padding-bottom: 0; }
 .camp-day.now { border-color: var(--gold, #ffc93c); background: rgba(255,201,60,.08); opacity: 1; }
 .camp-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: rgba(255,255,255,.1); }
 .camp-day.fin .camp-n { background: var(--ok, #2ecc71); color: #06210f; }
+/* The achievement tab: two ticks at the end of each day */
+.plan-bar { margin: 10px 0; }
+.tick { flex: none; width: 38px; padding: 2px 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: center; }
+.tick i { display: grid; place-items: center; width: 32px; height: 32px; margin: 0 auto 2px; border-radius: 9px; border: 2px solid rgba(255,255,255,.38); font-style: normal; font-size: 11px; font-weight: 700; }
+.tick small { font-size: 11px; opacity: .8; }
+.tick.on i { background: var(--ok, #2ecc71); border-color: transparent; color: #06210f; font-size: 19px; }
 .pick.shut { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
 .pick .opens { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: .78em; }
 #fuel-pop { position: fixed; inset: 0; z-index: 60; background: rgba(4,7,20,.82); display: grid; place-items: center; padding: 22px; cursor: pointer; }

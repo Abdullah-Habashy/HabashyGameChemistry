@@ -311,7 +311,7 @@ const CARS = [[3, "BMW M4", "car-m4"], [7, "نيسان GT-R", "car-gtr"], [14, "
 const COMBOS = [[5, "انطلاقة قوية"], [10, "لفة مثالية"], [25, "أسرع لفة"], [50, "بطل الحلبة"]];
 // The car a student has reached, shown beside the name on the boards.
 const carTag = (days) => { const c = CARS.find((x) => x[0] === days); return c ? ` <img class="row-car" src="/static/img/${c[2]}.jpg" alt="${c[1]}" title="${c[1]}">` : ""; };
-const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["boards", "podium", "الشرف"], ["home", "helmet", "بياناتي"]];
+const STUDENT_NAV = [["play", "wheel", "حل"], ["mistakes", "pitstop", "أخطائي"], ["plan", "flags", "الإنجاز"], ["boards", "podium", "الشرف"], ["home", "helmet", "بياناتي"]];
 const TEACHER_NAV = [["teacher", "clipboard", "التقرير"], ["boards", "podium", "الشرف"]];
 
 function drawShell() {
@@ -497,7 +497,7 @@ const LOCK_IC = `<svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect
 const needsBatch = () => Boolean(state.me && state.me.camp && !state.me.camp.batch);
 // Asked once, before anything else: the batch decides which topics are open each day.
 function viewBatch() {
-  const camp = state.me.camp;
+  const camp = state.me.camp || state.plan;
   app.innerHTML = `<div class="card batch-card"><h2>${ic("flags")}أنت في دفعة إيه؟</h2>
     <p class="muted">دفعتك بتحدد جدولك: كل يوم بتتفتح لك جزئيات اليوم، واللي قبلها بيفضل مفتوح.</p>
     <div class="picks batches">${camp.batches.map((b) => b.closed
@@ -515,23 +515,45 @@ function campLine() {
   const d = camp.days[camp.day - 1];
   const head = camp.today ? `اليوم ${num(d.n)} من ${num(camp.days.length)}` : `أجازة النهاردة · آخر يوم: ${num(d.n)} من ${num(camp.days.length)}`;
   const state_ = d.review ? "" : d.finished ? " ✅" : ` · ${num(d.done)} من ${num(d.total)}`;
-  return `<div class="card camp-line"><div class="row"><b class="grow">${esc(camp.label)} · ${head}</b><button class="link" data-go="home">الجدول كله</button></div>
+  return `<div class="card camp-line"><div class="row"><b class="grow">${esc(camp.label)} · ${head}</b><button class="link" data-go="plan">الجدول كله</button></div>
     <p>${fmt(d.task)}<span class="muted">${state_}</span></p></div>`;
 }
-// The whole plan in "بياناتي": every day, what it covers, and whether the student finished it.
-function campTable() {
-  const camp = state.me.camp;
-  if (!camp || !camp.batch) return "";
-  const study = camp.days.filter((d) => !d.review);
-  const rows = camp.days.map((d) => {
-    const status = d.review ? `<span class="chip">مراجعة</span>` : d.finished ? `<span class="chip ok">خلصت ✅</span>`
-      : d.open ? `<span class="chip gold">${num(d.done)} من ${num(d.total)}</span>` : `<span class="chip shut-chip">${LOCK_IC}مقفول</span>`;
-    return `<div class="camp-day ${d.open ? "" : "closed"} ${d.today ? "now" : ""} ${d.finished ? "fin" : ""}"><span class="camp-n">${num(d.n)}</span>
-      <div class="grow"><b>${fmt(d.task)}</b><small class="muted">${esc(d.date)}${d.chapter ? " · الباب " + esc(d.chapter) : ""}${d.today ? " · النهاردة" : ""}</small></div>${status}</div>`;
-  }).join("");
-  return `<div class="card"><h3>${ic("flags")}جدول المعسكر · ${esc(camp.label)}</h3>
-    <p class="muted">${camp.day ? `خلصت ${num(study.filter((d) => d.finished).length)} يوم من ${num(study.length)}. اليوم بيتحسب خلصان لما تجاوب كل أسئلته مرة.` : `دفعتك تبدأ يوم ${esc(camp.starts)}.`}</p>
-    <div class="camp-days">${rows}</div></div>`;
+// The achievement tab: the 30 days, each with two ticks. The lesson is ticked by hand; the solving ticks itself
+// once every question of the day has been answered, and its button leads to those questions until then.
+async function viewPlan() {
+  state.plan = await api("/api/plan");
+  drawPlan();
+  const now = app.querySelector(".camp-day.now");
+  if (now && state.plan.day > 4) now.scrollIntoView({ block: "center" });
+}
+function drawPlan() {
+  const plan = state.plan;
+  if (!plan.batch) return viewBatch();
+  const days = plan.days, full = days.filter((d) => d.watched && d.solved).length;
+  const cell = (d, kind, on, label, inside = "") => `<button class="tick ${on ? "on" : ""}" data-action="planTick" data-v="${d.n}" data-kind="${kind}"
+    aria-pressed="${on}" aria-label="${label} يوم ${num(d.n)}"><i>${on ? "✓" : inside}</i><small>${label}</small></button>`;
+  app.innerHTML = pageHead("flags", "الإنجاز", esc(plan.label)) + `<div class="card">
+    <b>${plan.day ? `خلصت ${num(full)} من ${num(days.length)} يوم` : `دفعتك تبدأ يوم ${esc(plan.starts)}`}</b>
+    <div class="progress plan-bar"><i style="width:${Math.round(100 * full / days.length)}%"></i></div>
+    <p class="muted">علّم على «الشرح» لما تخلص الفيديو. علامة «الحل» بتيجي لوحدها لما تجاوب كل أسئلة اليوم.</p>
+    <div class="camp-days">${days.map((d) => `<div class="camp-day ${d.open ? "" : "closed"} ${d.today ? "now" : ""} ${d.watched && d.solved ? "fin" : ""}"><span class="camp-n">${num(d.n)}</span>
+      <div class="grow"><b>${fmt(d.task)}</b><small class="muted">${esc(d.date)}${d.chapter ? " · الباب " + esc(d.chapter) : ""}${d.today ? " · النهاردة" : ""}</small></div>
+      ${cell(d, "watch", d.watched, "الشرح")}${cell(d, "solve", d.solved, "الحل", d.review || !d.done ? "" : num(Math.min(99, Math.floor(100 * d.done / d.total))) + "٪")}</div>`).join("")}</div></div>`;
+}
+async function planTick(el) {
+  const d = state.plan.days[Number(el.dataset.v) - 1], kind = el.dataset.kind;
+  const jump = kind === "solve" && !d.review;
+  if (!d.open && !(jump && !state.me.camp)) return toast(`اليوم ده لسه ما جاش: ميعاده ${d.date}.`, "bad");
+  if (jump) {
+    if (d.solved) return toast("خلصت كل أسئلة اليوم ده.");
+    // Straight to this day's questions, already picked.
+    state.chapterId = d.topics[0][0];
+    state.topics = new Set(d.topics.map(([c, lesson]) => topicKey(c, lesson)));
+    return go("play");
+  }
+  const key = kind === "watch" ? "watched" : "solved", on = !d[key];
+  d[key] = on; drawPlan();
+  try { await api("/api/plan/mark", { day: d.n, kind, on }); } catch (e) { d[key] = !on; if (state.view === "plan") drawPlan(); fail(e); }
 }
 
 // ---------------------------------------------------------------- auth
@@ -720,7 +742,6 @@ async function viewHome() {
       ${phoneLine()}
     </div>
     ${fuelHome()}
-    ${campTable()}
     ${me.role === "guest" && state.signup ? `<div class="card"><p>أنت داخل كزائر: مش بتظهر في لوحة الشرف ومش بتكسب ألقاب، ولو خرجت تقدّمك بيضيع.</p>
       <button class="btn block" data-action="authTab" data-tab="register">اعمل حساب واحفظ تقدّمك</button></div>` : ""}
     ${pushCard()}
@@ -1326,10 +1347,11 @@ const ACTIONS = {
     } catch (e) { fail(e); }
   },
   devOff: async () => { await devCall({ today: "" }); store.removeItem(DEV_STORE); drawDevBar(); toast("اتقفل وضع المطوّر على الجهاز ده."); },
+  planTick,
   pickBatch: (el) => { state.batchPick = el.dataset.v; viewBatch(); },
   confirmBatch: async (el) => {
     el.disabled = true;
-    try { await api("/api/batch", { batch: state.batchPick }); state.batchPick = ""; await go(rootView()); } catch (e) { el.disabled = false; fail(e); }
+    try { await api("/api/batch", { batch: state.batchPick }); state.batchPick = ""; await go(state.view === "plan" ? "plan" : rootView()); } catch (e) { el.disabled = false; fail(e); }
   },
   findStudent: async () => {
     const box = $("#st-list");
@@ -1522,7 +1544,7 @@ app.addEventListener("toggle", (e) => {
   if (id) state.openSections[e.target.open ? "add" : "delete"](id);
 }, true);
 
-const VIEWS = { home: viewHome, play: viewPlay, mistakes: viewMistakes, boards: viewBoards, notifications: viewNotifications, teacher: viewTeacher };
+const VIEWS = { home: viewHome, play: viewPlay, plan: viewPlan, mistakes: viewMistakes, boards: viewBoards, notifications: viewNotifications, teacher: viewTeacher };
 
 // The lesson opens the app at #p=PASS&n=NAME. In the locked frame that address stays, so a reload signs in again.
 async function enterFromPlatform() {

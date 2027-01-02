@@ -186,6 +186,14 @@ CREATE TABLE IF NOT EXISTS fuel (
     ts INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_fuel_user ON fuel(user_id);
+-- The achievement tab: what a student ticked by hand for a day of the plan. kind: watch (the lesson) or solve (a revision day).
+CREATE TABLE IF NOT EXISTS day_marks (
+    user_id INTEGER NOT NULL,
+    day INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    PRIMARY KEY (user_id, day, kind)
+) WITHOUT ROWID;
 -- The daily prize for students who finished the day's goal: a student wins it once.
 CREATE TABLE IF NOT EXISTS prize_winners (
     user_id INTEGER PRIMARY KEY,

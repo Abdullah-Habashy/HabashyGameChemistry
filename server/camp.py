@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from . import config
 from .auth import PHONE_SQL
-from .timeutil import today
+from .timeutil import now_ts, today
 
 
 class CampError(Exception):
@@ -48,14 +48,14 @@ SCHEDULE = (
     (4, (1,), "الأكسدة والاختزال - الخلية الجلفانية (دانيال)"),
     (4, (2,), "جهود الأقطاب - السلسلة الكهروكيميائية - القوة الدافعة"),
     (4, (3,), "البطاريات وخلية الوقود - تآكل الفلزات"),
-    (4, (4, 5), "الخلايا الإلكتروليتية وقوانين فاراداي - الطلاء والتنقية واستخلاص الألومنيوم"),
+    (4, (4, 5), "الخلايا الإلكتروليتية - الطلاء والتنقية واستخلاص الألومنيوم"),
     (0, (), "مراجعة الأبواب الثاني والثالث والرابع"),
     (2, (11, 12), "المول والحسابات الكيميائية - التركيز والتخفيف"),
     (2, (14,), "حسابات المعايرة"),
     (2, (15, 16), "التحليل الكتلي: التطاير والترسيب"),
-    (3, (6, 12), "مسائل Kc - Kp - الحاصل الأيوني Kw"),
+    (3, (6, 12), "مسائل Kc - Kp - قانون استفالد - الحاصل الأيوني Kw"),
     (3, (13, 14), "الأس الهيدروجيني pH - حاصل الإذابة Ksp"),
-    (4, (6,), "الأسئلة المجمعة على الباب الرابع"),
+    (4, (6,), "قوانين فاراداي - الأسئلة المجمعة على الباب الرابع"),
     (0, (), "مراجعة شاملة على الأربعة أبواب وتصحيح الغلط"),
 )
 
@@ -194,9 +194,12 @@ def set_by_teacher(conn: sqlite3.Connection, user_id: int, batch: str) -> None:
 
 
 def view(conn: sqlite3.Connection, user) -> dict | None:
-    """What the student's screens need: the batch, today's day number and the 30 days with progress."""
-    if not on() or user["role"] == "teacher":
-        return None
+    """What the solving screens need from the schedule. None means the schedule does not limit this user."""
+    return plan(conn, user) if on() and user["role"] != "teacher" else None
+
+
+def plan(conn: sqlite3.Connection, user) -> dict:
+    """The batch, today's day number and the 30 days with their two ticks. Works with the schedule's lock off too."""
     batch = user["batch"] if user["batch"] in BATCHES else ""
     now = _today(user["dev_today"])
     out = {"batch": batch, "batches": batches(user["role"], now), "label": batch_label(batch) if batch else "", "day": 0, "days": []}
@@ -206,6 +209,7 @@ def view(conn: sqlite3.Connection, user) -> dict | None:
         "SELECT q.chapter_id, q.lesson, COUNT(*) AS total, COUNT(uq.question_id) AS done "
         "FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "
         "WHERE q.active = 1 GROUP BY q.chapter_id, q.lesson", (user["id"],))}
+    marks = {(r["day"], r["kind"]) for r in conn.execute("SELECT day, kind FROM day_marks WHERE user_id=?", (user["id"],))}
     dates, reached = day_dates(batch), current_day(batch, now)
     out["day"] = reached
     out["starts"] = date_label(dates[0])
@@ -214,12 +218,30 @@ def view(conn: sqlite3.Connection, user) -> dict | None:
         chapter, _orders, task = SCHEDULE[i]
         total = sum(progress.get(p, (0, 0))[0] for p in pairs)
         done = sum(progress.get(p, (0, 0))[1] for p in pairs)
+        finished = bool(pairs) and done >= total
         out["days"].append({
             "n": i + 1, "date": date_label(dates[i]), "chapter": _CHAPTERS.get(chapter, ""), "task": task,
             "review": not pairs, "open": i < reached, "today": dates[i] == now,
-            "total": total, "done": done, "finished": bool(pairs) and done >= total,
+            "total": total, "done": done, "finished": finished, "topics": pairs,
+            "watched": (i + 1, "watch") in marks, "solved": finished or (not pairs and (i + 1, "solve") in marks),
         })
     return out
+
+
+def mark(conn: sqlite3.Connection, user, day, kind, on_: bool) -> None:
+    """Tick or untick a day by hand: the lesson on any day, the solving only on a revision day (the rest is counted)."""
+    if not isinstance(day, int) or not 1 <= day <= len(SCHEDULE) or kind not in ("watch", "solve"):
+        raise CampError(f"الطلب غير صحيح: يوم {day!r} وعلامة {kind!r}.")
+    if user["batch"] not in BATCHES:
+        raise CampError("اختار دفعتك الأول، علشان الجدول يعرف تواريخ أيامك.")
+    if kind == "solve" and SCHEDULE[day - 1][1]:
+        raise CampError("علامة الحل بتيجي لوحدها لما تجاوب كل أسئلة اليوم.")
+    if not on_:
+        conn.execute("DELETE FROM day_marks WHERE user_id=? AND day=? AND kind=?", (user["id"], day, kind))
+        return
+    if day > current_day(user["batch"], _today(user["dev_today"])):
+        raise CampError(f"اليوم ده لسه ما جاش: ميعاده {date_label(day_dates(user['batch'])[day - 1])}.")
+    conn.execute("INSERT OR IGNORE INTO day_marks(user_id, day, kind, ts) VALUES(?,?,?,?)", (user["id"], day, kind, now_ts()))
 
 
 def teacher_counts(conn: sqlite3.Connection) -> list[dict]:

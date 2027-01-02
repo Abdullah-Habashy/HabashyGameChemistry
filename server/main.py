@@ -173,6 +173,18 @@ def choose_batch(data: dict = Body(...), user=Depends(student), conn=Depends(get
     return {"ok": True}
 
 
+@app.get("/api/plan")
+def plan(user=Depends(student), conn=Depends(get_conn)):
+    """The achievement tab: the 30 days and what the student finished of each."""
+    return camp.plan(conn, user)
+
+
+@app.post("/api/plan/mark")
+def plan_mark(data: dict = Body(...), user=Depends(student), conn=Depends(get_conn)):
+    camp.mark(conn, user, data.get("day"), data.get("kind"), bool(data.get("on")))
+    return {"ok": True}
+
+
 @app.post("/api/dev")
 def dev(data: dict = Body(...), user=Depends(current_user), conn=Depends(get_conn)):
     """Developer link: a trial date and a fresh batch choice, for the caller's own account."""
