@@ -236,6 +236,10 @@ def tab(conn: sqlite3.Connection, user) -> dict:
     out = plan(conn, user)
     if "days" in out:
         out["days"] = [d for d in out["days"] if SCHEDULE[d["n"] - 1][0] in TAB_CHAPTERS]
+        # A day whose questions were all answered since the last look is celebrated once, on whatever device comes first.
+        for d in out["days"]:
+            d["fresh"] = d["finished"] and conn.execute(
+                "INSERT OR IGNORE INTO day_marks(user_id, day, kind, ts) VALUES(?,?,'cheer',?)", (user["id"], d["n"], now_ts())).rowcount > 0
     return out
 
 

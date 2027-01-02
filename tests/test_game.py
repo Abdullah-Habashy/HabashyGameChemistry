@@ -837,6 +837,8 @@ def test_achievement_tab_ticks(conn, monkeypatch):
     days = client.get("/api/plan").json()["days"]
     assert [d["n"] for d in days] == list(range(1, 10)) and days[8]["today"]  # chapter one only
     assert [d["n"] for d in days if d["watched"]] == [1, 9] and [d["n"] for d in days if d["solved"]] == [1, 9]
+    assert [d["n"] for d in days if d["fresh"]] == [1]  # celebrated once, and never for a day ticked by hand
+    assert not any(d["fresh"] for d in client.get("/api/plan").json()["days"])
     teacher = TestClient(app)
     teacher.cookies.set("hg_session", auth.new_session(conn, make_user(conn, 78, role="teacher")))
     assert teacher.get("/api/plan").status_code == 403

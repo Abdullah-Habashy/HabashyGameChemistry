@@ -523,22 +523,43 @@ function campLine() {
 async function viewPlan() {
   state.plan = await api("/api/plan");
   drawPlan();
+  const fresh = state.plan.batch && state.plan.days.filter((d) => d.fresh).pop();
+  if (fresh) return cheer(fresh, "solve");
   const now = app.querySelector(".camp-day.now");
   if (now && state.plan.day > 4) now.scrollIntoView({ block: "center" });
 }
 function drawPlan() {
   const plan = state.plan;
   if (!plan.batch) return viewBatch();
-  const days = plan.days, full = days.filter((d) => d.watched && d.solved).length;
-  const cell = (d, kind, on, label, inside = "") => `<button class="tick ${on ? "on" : ""}" data-action="planTick" data-v="${d.n}" data-kind="${kind}"
-    aria-pressed="${on}" aria-label="${label} يوم ${num(d.n)}"><i>${on ? "✓" : inside}</i><small>${label}</small></button>`;
-  app.innerHTML = pageHead("flags", "الإنجاز", esc(plan.label)) + `<div class="card">
-    <b>${plan.day ? `خلصت ${num(full)} من ${num(days.length)} ${days.length > 10 ? "يوم" : "أيام"}` : `دفعتك تبدأ يوم ${esc(plan.starts)}`}</b>
-    <div class="progress plan-bar"><i style="width:${Math.round(100 * full / days.length)}%"></i></div>
-    <p class="muted">علّم على «الشرح» لما تخلص الفيديو. علامة «الحل» بتيجي لوحدها لما تجاوب كل أسئلة اليوم.</p>
-    <div class="camp-days">${days.map((d) => `<div class="camp-day ${d.open ? "" : "closed"} ${d.today ? "now" : ""} ${d.watched && d.solved ? "fin" : ""}"><span class="camp-n">${num(d.n)}</span>
-      <div class="grow"><b>${fmt(d.task)}</b><small class="muted">${esc(d.date)}${d.chapter ? " · الباب " + esc(d.chapter) : ""}${d.today ? " · النهاردة" : ""}</small></div>
-      ${cell(d, "watch", d.watched, "الشرح")}${cell(d, "solve", d.solved, "الحل", d.review || !d.done ? "" : num(Math.min(99, Math.floor(100 * d.done / d.total))) + "٪")}</div>`).join("")}</div></div>`;
+  const days = plan.days;
+  const cell = (d, kind, on, label, more = "") => `<button class="tick ${on ? "on" : ""}" data-action="planTick" data-v="${d.n}" data-kind="${kind}"
+    aria-pressed="${on}" aria-label="${label} يوم ${num(d.n)}"><i>${on ? "✓" : ""}</i>${label}${on || !more ? "" : ` <small>${more}</small>`}</button>`;
+  app.innerHTML = pageHead("flags", "الإنجاز") + `<div class="card">
+    ${plan.day ? "" : `<b>دفعتك تبدأ يوم ${esc(plan.starts)}</b>`}
+    <p class="muted">دوس «الشرح» لما تخلص الفيديو. «الحل» بينوّر لوحده لما تجاوب كل أسئلة اليوم.</p>
+    <div class="camp-days">${days.map((d) => `<div class="camp-day plan-day ${d.open ? "" : "closed"} ${d.today ? "now" : ""} ${d.watched && d.solved ? "fin" : ""}"><span class="camp-n">${num(d.n)}</span>
+      <div class="grow"><span class="plan-date">${esc(d.date)}${d.today ? " · النهاردة" : ""}</span><b>${fmt(d.task)}</b></div>
+      <div class="ticks">${cell(d, "watch", d.watched, "الشرح")}${cell(d, "solve", d.solved, "الحل", d.review || !d.done ? "" : num(Math.min(99, Math.floor(100 * d.done / d.total))) + "٪")}</div></div>`).join("")}</div></div>`;
+}
+// A tick that has just turned green: light rays and confetti from the button, with the crowd's cheer.
+function cheer(d, kind) {
+  const btn = app.querySelector(`.tick[data-v="${d.n}"][data-kind="${kind}"]`);
+  if (!btn) return;
+  const box = btn.getBoundingClientRect();
+  if (box.top < 90 || box.bottom > innerHeight - 90) btn.scrollIntoView({ block: "center", behavior: "instant" });
+  btn.classList.add("lit");
+  const at = btn.getBoundingClientRect(), fx = document.createElement("div");
+  fx.className = "cheer";
+  fx.style.left = at.left + at.width / 2 + "px"; fx.style.top = at.top + at.height / 2 + "px";
+  const colors = ["#c6ff3d", "#ffd84a", "#38e8ff", "#ff5c8a", "#fff"];
+  fx.innerHTML = `<i class="rays"></i>` + Array.from({ length: 44 }, (_, i) => {
+    const a = Math.random() * Math.PI * 2, far = 90 + Math.random() * 190;
+    return `<b style="--x:${Math.round(Math.cos(a) * far)}px;--y:${Math.round(Math.sin(a) * far - 70)}px;--r:${Math.round(Math.random() * 900 - 450)}deg;background:${colors[i % 5]};animation-delay:${Math.round(Math.random() * 180)}ms"></b>`;
+  }).join("");
+  document.body.append(fx);
+  setTimeout(() => { fx.remove(); btn.classList.remove("lit"); }, 2400);
+  playFanfare();
+  toast(d.watched && d.solved ? `برافو! يوم ${num(d.n)} خلص شرح وحل.` : kind === "watch" ? `برافو! خلصت شرح يوم ${num(d.n)}.` : `برافو! خلصت حل يوم ${num(d.n)}.`, "ok");
 }
 async function planTick(el) {
   const d = state.plan.days.find((x) => x.n === Number(el.dataset.v)), kind = el.dataset.kind;
@@ -553,6 +574,7 @@ async function planTick(el) {
   }
   const key = kind === "watch" ? "watched" : "solved", on = !d[key];
   d[key] = on; drawPlan();
+  if (on) { unlockSound(); cheer(d, kind); }
   try { await api("/api/plan/mark", { day: d.n, kind, on }); } catch (e) { d[key] = !on; if (state.view === "plan") drawPlan(); fail(e); }
 }
 

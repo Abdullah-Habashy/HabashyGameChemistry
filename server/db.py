@@ -186,7 +186,8 @@ CREATE TABLE IF NOT EXISTS fuel (
     ts INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_fuel_user ON fuel(user_id);
--- The achievement tab: what a student ticked by hand for a day of the plan. kind: watch (the lesson) or solve (a revision day).
+-- The achievement tab: what a student ticked by hand for a day of the plan. kind: watch (the lesson), solve (a revision day),
+-- or cheer (the app celebrated the finished questions of that day, so it does not do it twice).
 CREATE TABLE IF NOT EXISTS day_marks (
     user_id INTEGER NOT NULL,
     day INTEGER NOT NULL,

@@ -439,12 +439,23 @@ body { padding-bottom: 0; }
 .camp-day.now { border-color: var(--gold, #ffc93c); background: rgba(255,201,60,.08); opacity: 1; }
 .camp-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: rgba(255,255,255,.1); }
 .camp-day.fin .camp-n { background: var(--ok, #2ecc71); color: #06210f; }
-/* The achievement tab: two ticks at the end of each day */
-.plan-bar { margin: 10px 0; }
-.tick { flex: none; width: 38px; padding: 2px 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: center; }
-.tick i { display: grid; place-items: center; width: 32px; height: 32px; margin: 0 auto 2px; border-radius: 9px; border: 2px solid rgba(255,255,255,.38); font-style: normal; font-size: 11px; font-weight: 700; }
-.tick small { font-size: 11px; opacity: .8; }
-.tick.on i { background: var(--ok, #2ecc71); border-color: transparent; color: #06210f; font-size: 19px; }
+/* The achievement tab: two big buttons under each day, and the celebration when one turns green */
+.plan-day { flex-wrap: wrap; padding: 12px; }
+.plan-date { display: block; color: var(--gold); font-weight: 700; font-size: 1.02rem; }
+.ticks { flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tick { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; border-radius: 14px; border: 2px solid rgba(255,255,255,.28); background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 1.15rem; font-weight: 700; cursor: pointer; transition: transform .12s; }
+.tick:active { transform: scale(.96); }
+.tick i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); font-style: normal; }
+.tick small { font-size: .8rem; opacity: .85; }
+.tick.on { background: linear-gradient(180deg, #3ff08a, #17b85a); border-color: #7dffb4; color: #04210f; box-shadow: 0 0 16px rgba(63,240,138,.5); }
+.tick.on i { background: #04210f; border-color: transparent; color: #5dffa0; }
+.tick.lit { animation: tick-lit .6s ease-in-out 3; }
+@keyframes tick-lit { 50% { transform: scale(1.06); box-shadow: 0 0 44px 10px rgba(63,240,138,.95); } }
+.cheer { position: fixed; z-index: 70; width: 0; height: 0; pointer-events: none; }
+.cheer .rays { position: absolute; left: -260px; top: -260px; width: 520px; height: 520px; border-radius: 50%; background: repeating-conic-gradient(rgba(140,255,180,.6) 0 9deg, transparent 9deg 24deg); -webkit-mask: radial-gradient(circle, #000 10%, transparent 68%); mask: radial-gradient(circle, #000 10%, transparent 68%); animation: rays 2.2s ease-out forwards; }
+.cheer b { position: absolute; width: 9px; height: 14px; border-radius: 2px; opacity: 0; animation: confetti 1.9s cubic-bezier(.15,.7,.4,1) forwards; }
+@keyframes rays { 0% { transform: scale(.1); opacity: 0; } 20% { opacity: 1; } 100% { transform: scale(1.15) rotate(70deg); opacity: 0; } }
+@keyframes confetti { 0% { transform: none; opacity: 1; } 65% { opacity: 1; } 100% { transform: translate(var(--x), calc(var(--y) + 160px)) rotate(var(--r)); opacity: 0; } }
 .pick.shut { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
 .pick .opens { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: .78em; }
 #fuel-pop { position: fixed; inset: 0; z-index: 60; background: rgba(4,7,20,.82); display: grid; place-items: center; padding: 22px; cursor: pointer; }
