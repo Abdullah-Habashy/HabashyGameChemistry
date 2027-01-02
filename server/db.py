@@ -146,8 +146,8 @@ CREATE TABLE IF NOT EXISTS visits (
     day TEXT NOT NULL,
     PRIMARY KEY (user_id, day)
 ) WITHOUT ROWID;
--- Students' messages to the teacher. kind: suggest, problem, complaint, or rating: the one-time
--- answer to "how do you find the app?" (rating NULL means asked and skipped).
+-- Students' messages to the teacher. kind: suggest, problem, complaint, or rating: one a day,
+-- the answer to "how do you find the app?" (rating NULL means asked and skipped that day).
 CREATE TABLE IF NOT EXISTS feedback (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL,

@@ -143,15 +143,20 @@ def logout(response: Response, conn=Depends(get_conn), token: str | None = Depen
     return {"ok": True}
 
 
+def _rated_today(conn, user_id: int) -> bool:
+    last = conn.execute("SELECT MAX(ts) AS ts FROM feedback WHERE user_id=? AND kind='rating'", (user_id,)).fetchone()["ts"]
+    return last is not None and today(last) == today()
+
+
 @app.get("/api/me")
 def me(user=Depends(current_user), conn=Depends(get_conn)):
     conn.execute("INSERT OR IGNORE INTO visits(user_id, day) VALUES(?,?)", (user["id"], day_key(today())))
     profile = boards.profile(conn, user)
-    # Asked once, after the app has been opened on enough different days.
+    # Asked at the start of each day, once the app has been opened on an earlier day.
     profile["ask_experience"] = (
         user["role"] != "teacher"
         and conn.execute("SELECT COUNT(*) FROM visits WHERE user_id=?", (user["id"],)).fetchone()[0] >= config.EXPERIENCE_VISITS
-        and conn.execute("SELECT 1 FROM feedback WHERE user_id=? AND kind='rating'", (user["id"],)).fetchone() is None
+        and not _rated_today(conn, user["id"])
     )
     reminder = conn.execute("SELECT due_ts FROM reminders WHERE user_id=?", (user["id"],)).fetchone()
     profile["signup"] = config.OPEN_SIGNUP
@@ -352,7 +357,7 @@ def feedback(data: dict = Body(...), user=Depends(student), conn=Depends(get_con
         rating = data.get("rating")
         if rating is not None and rating not in (1, 2, 3, 4, 5):
             raise HTTPException(400, "التقييم لازم يكون رقمًا من 1 إلى 5.")
-        if conn.execute("SELECT 1 FROM feedback WHERE user_id=? AND kind='rating'", (user["id"],)).fetchone() is None:
+        if not _rated_today(conn, user["id"]):
             # Only a rating that comes with words needs the teacher to read it.
             conn.execute(
                 "INSERT INTO feedback(user_id, kind, rating, text, ts, status) VALUES(?,?,?,?,?,?)",

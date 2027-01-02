@@ -300,16 +300,23 @@ def test_guest_solves_off_the_boards_then_keeps_progress_on_signup(conn):
         assert conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"] == 1
 
 
-def test_feedback_messages_and_the_one_time_experience_question(conn):
+def test_feedback_messages_and_the_daily_experience_question(conn):
     make_user(conn, 99, role="teacher")
     with TestClient(app) as client:
         client.post("/api/guest", json={})
         assert client.get("/api/me").json()["ask_experience"] is False  # first day only
         uid = client.get("/api/me").json()["id"]
-        conn.executemany("INSERT INTO visits(user_id, day) VALUES(?,?)", [(uid, "2026-01-01"), (uid, "2026-01-02")])
+        conn.execute("INSERT INTO visits(user_id, day) VALUES(?,?)", (uid, "2026-01-01"))
         assert client.get("/api/me").json()["ask_experience"] is True
         assert client.post("/api/feedback", json={"kind": "rating", "rating": 9}).status_code == 400
         assert client.post("/api/feedback", json={"kind": "rating", "rating": 4, "text": "حلو بس عايز أسئلة أكتر"}).status_code == 200
+        assert client.get("/api/me").json()["ask_experience"] is False
+        # A second answer the same day is not stored; the next day the screen comes back and a skip counts for that day.
+        assert client.post("/api/feedback", json={"kind": "rating", "rating": 3}).status_code == 200
+        assert conn.execute("SELECT COUNT(*) FROM feedback").fetchone()[0] == 1
+        conn.execute("UPDATE feedback SET ts = ts - 86400")
+        assert client.get("/api/me").json()["ask_experience"] is True
+        assert client.post("/api/feedback", json={"kind": "rating", "rating": None}).status_code == 200
         assert client.get("/api/me").json()["ask_experience"] is False
         short = client.post("/api/feedback", json={"kind": "problem", "text": "x"})
         assert short.status_code == 400 and "5 حروف" in short.json()["detail"]
@@ -322,7 +329,7 @@ def test_feedback_messages_and_the_one_time_experience_question(conn):
         client.post("/api/logout", json={})
         client.post("/api/login", json={"phone": "01000000099", "password": "secret1"})
         box = client.get("/api/teacher/feedback").json()
-        assert box["ratings"] == 1 and box["average"] == 4 and len(box["rows"]) == config.FEEDBACK_PER_DAY + 1
+        assert [d["counts"] for d in box["days"]] == [{"4": 1}] and len(box["rows"]) == config.FEEDBACK_PER_DAY + 1
         assert box["rows"][0]["student"] == "زائر" and box["rows"][0]["phone"] == ""
         assert client.get("/api/teacher/overview").json()["open_feedback"] == len(box["rows"])
         assert client.post(f"/api/teacher/feedback/{box['rows'][0]['id']}", json={}).status_code == 200

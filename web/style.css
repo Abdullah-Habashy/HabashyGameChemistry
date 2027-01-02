@@ -507,3 +507,13 @@ p.fuel-say { font-size: 1.05rem; font-weight: 700; }
 .start-row > * { pointer-events: auto; } .start-row .btn.engine { width: 88px; height: 88px; margin: 0 auto; font-size: 17px; }
 .start-row:has(.picks) { background: var(--card); border-top: 1px solid var(--line); padding-top: 14px; }
 @media (orientation: landscape) and (max-height: 520px) { .start-row { padding: 12px 16px 10px; } .start-row .btn.engine { width: 64px; height: 64px; font-size: 14px; gap: 0; } .start-row .btn.engine .ic { width: 24px; height: 24px; } }
+
+/* The daily rating: three big faces and a message; and its daily counts on the teacher side */
+.rate-card { text-align: center; }
+.picks.faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+.picks.faces .pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; font-weight: 700; }
+.picks.faces i { font-style: normal; font-size: 46px; line-height: 1.15; transition: transform .15s; }
+.picks.faces .pick.on i { transform: scale(1.18); }
+.rate-card label { display: block; text-align: start; font-weight: 700; margin-bottom: 6px; }
+.rate-day { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.1); }
+.rate-day > span { display: flex; gap: 14px; white-space: nowrap; }

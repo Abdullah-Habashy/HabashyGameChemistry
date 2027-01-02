@@ -14,8 +14,8 @@ TIMEZONE = os.environ.get("HG_TIMEZONE", "Africa/Cairo")
 
 # Answers a student must submit in one day for the day to count in the streak.
 DAILY_GOAL = int(os.environ.get("HG_DAILY_GOAL", "10"))
-# Different days a student opens the app before being asked once how they find it.
-EXPERIENCE_VISITS = int(os.environ.get("HG_EXPERIENCE_VISITS", "3"))
+# The daily "how do you find it?" screen starts on this day of use: 2 means the day after the first one.
+EXPERIENCE_VISITS = int(os.environ.get("HG_EXPERIENCE_VISITS", "2"))
 # Messages one student may send the teacher within 24 hours.
 FEEDBACK_PER_DAY = int(os.environ.get("HG_FEEDBACK_PER_DAY", "5"))
 # Notifications: the longest reminder a student may set, how often due reminders are checked,

@@ -7,7 +7,7 @@ from datetime import timedelta
 from . import camp, config, fuel
 from .auth import PHONE_SQL
 from .game import GameError, current_streak
-from .timeutil import day_key, month_key, period_keys, previous_months, today, week_key, week_start
+from .timeutil import day_key, month_key, now_ts, period_keys, previous_months, today, week_key, week_start
 
 _cache: dict = {}
 _cache_lock = threading.Lock()
@@ -327,11 +327,16 @@ def teacher_feedback(conn) -> dict:
         f"SELECT f.id, f.kind, f.rating, f.text, f.ts, u.name AS student, {PHONE_SQL} AS phone, u.role FROM feedback f "
         "JOIN users u ON u.id = f.user_id WHERE f.status='open' ORDER BY f.id DESC LIMIT 200"
     ).fetchall()
-    rated = conn.execute("SELECT COUNT(rating) AS n, AVG(rating) AS mean FROM feedback WHERE kind='rating'").fetchone()
+    # The last seven days that have ratings: how many students chose each face.
+    days: dict[str, dict[int, int]] = {}
+    for r in conn.execute("SELECT rating, ts FROM feedback WHERE kind='rating' AND rating IS NOT NULL AND ts > ? ORDER BY ts DESC",
+                          (now_ts() - 31 * 86400,)):
+        counts = days.setdefault(day_key(today(r["ts"])), {})
+        counts[r["rating"]] = counts.get(r["rating"], 0) + 1
     return {
         "rows": [dict(r) | {"phone": "" if r["role"] == "guest" else r["phone"]} for r in rows],
-        "ratings": rated["n"],
-        "average": round(rated["mean"], 1) if rated["n"] else None,
+        "today": day_key(today()),
+        "days": [{"day": d, "counts": counts} for d, counts in list(days.items())[:7]],
     }
 
 
