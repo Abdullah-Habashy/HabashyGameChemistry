@@ -240,7 +240,7 @@ def profile(conn, user) -> dict:
         "solved": solved["correct"] if solved else 0,
         "first_attempts": user["first_attempts"],
         "accuracy": round(100 * user["first_correct"] / user["first_attempts"], 1) if user["first_attempts"] else None,
-        "mistakes": sum(c["mistakes"] for c in chapters),
+        "mistakes": sum(c["mistakes"] for c in chapters if not c["locked"]),
         "chapters": [chapter_view(c) for c in chapters],
         "badges": [dict(b) for b in conn.execute(
             "SELECT code, label, ts FROM badges WHERE user_id=? ORDER BY ts DESC", (uid,))],

@@ -717,7 +717,7 @@ function chapterCard(c) {
   const done = topics.reduce((n, t) => n + t.done, 0), right = topics.reduce((n, t) => n + t.solved, 0);
   const finished = topics.filter((t) => t.done >= t.total).length;
   const [no, title] = c.name.includes(": ") ? c.name.split(": ") : ["", c.name];
-  return `<article class="chap ch${chapterNo(c.id)} ${doneState(done, right, c.total)} ${c.locked ? "shut" : ""}">
+  return `<article class="chap ch${chapterNo(c.id)} ${doneState(done, right, c.total)} ${c.locked ? "shut" : ""}" ${c.locked ? `data-action="shutChapter" data-v="${c.id}"` : ""}>
     <header>${ic(chapterTrack(c.id))}<div class="grow"><small>${esc(no)}</small><h4>${esc(title)}</h4></div></header>
     <div class="chap-body">
       <div class="row"><p class="chap-count grow">${done ? `<b>${num(done)}</b> <span>من ${num(c.total)} سؤال خلصتهم</span>` : `<span>${num(c.total)} سؤال · لسه ما بدأتش</span>`}</p>
@@ -725,9 +725,9 @@ function chapterCard(c) {
       ${doneBar(done, right, c.total)}
       ${done ? `<p class="chap-facts">${[[right, "صح", "good"], [done - right, "غلط", "wrong"], [c.total - done, "فاضل", ""]].filter(([n]) => n)
         .map(([n, label, kind]) => `<span class="${kind}">${num(n)} ${label}</span>`).join("")}</p>` : ""}
-      <details class="sections" data-sections="${c.id}" ${state.openSections.has(c.id) ? "open" : ""}>
+      ${c.locked ? "" : `<details class="sections" data-sections="${c.id}" ${state.openSections.has(c.id) ? "open" : ""}>
         <summary><span class="grow">أقسام الباب</span><small>${finished ? `خلصت ${num(finished)} من ${num(topics.length)}` : `${num(topics.length)} ${topics.length > 10 ? "قسم" : "أقسام"}`}</small><svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>
-        <ol>${sectionRows(topics)}</ol></details>
+        <ol>${sectionRows(topics)}</ol></details>`}
     </div></article>`;
 }
 
@@ -788,18 +788,20 @@ const topicKey = (chapterId, lesson) => `${chapterId}|${lesson}`;
 function chosenTopics() {
   return [...state.topics].map((k) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1)]; });
 }
+// What a tap on a closed chapter says.
+const SHUT_SAY = "لسه المحطة بتملأ بنزين ⛽";
 // Every choice in the app is the same control: a dim button that lights up when picked.
 const pick = (action, value, label, on, more = "", cls = "") =>
   `<button class="pick ${cls} ${on ? "on" : ""}" data-action="${action}" data-v="${esc(value)}" aria-pressed="${Boolean(on)}" ${more}>${label}</button>`;
 // "أولًا: ..." keeps only what follows the ordinal, so the button stays short.
 const shortLesson = (lesson) => { const cut = lesson.indexOf(": "); return cut > 0 && cut < 14 ? lesson.slice(cut + 2) : lesson; };
 function chapterPick(action, c, on, more = "", photo = false) {
-  // A chapter the teacher closed is shown faded with a lock, and does not answer a tap.
-  const shut = photo && c.locked;
-  if (shut) more += " disabled";
+  // A closed chapter is shown faded with a lock; a tap on it only says why.
+  const shut = c.locked;
+  if (shut) { action = "shutChapter"; more = `aria-disabled="true"`; }
   const cut = c.name.indexOf(": ");
   const label = cut > 0 ? `<b>${esc(c.name.slice(0, cut))}</b><small>${esc(c.name.slice(cut + 2))}</small>` : `<b>${esc(c.name)}</b>`;
-  return pick(action, c.id, ic(chapterTrack(c.id)) + label + (shut ? `<i class="shut"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${c.opens ? "يفتح " + esc(c.opens) : "مقفول"}</i>` : ""), on && !shut, more, `ch ch${chapterNo(c.id)}${photo ? " photo" : ""}${shut ? " shut" : ""}`);
+  return pick(action, c.id, ic(chapterTrack(c.id)) + label + (shut && photo ? `<i class="shut"><svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${c.opens ? "يفتح " + esc(c.opens) : "مقفول"}</i>` : ""), on && !shut, more, `ch ch${chapterNo(c.id)}${photo ? " photo" : ""}${shut ? " shut" : ""}`);
 }
 
 // Only an open chapter can be the chosen one; when a single chapter is open it is chosen already.
@@ -1154,7 +1156,7 @@ async function viewBoards() {
       ${state.me.role !== "student" ? "" : t.holder && t.holder.is_me
         ? `<button class="btn small gold" data-action="shareTitle" data-title="${esc(t.title)}" data-chapter="${esc(t.chapter)}" data-correct="${t.holder.correct}">شارك اللقب</button>`
         : `<div class="row wrap"><span class="muted grow">أنت حلّيت ${num(t.my_correct)} — فاضلك ${num(t.need)} وتاخد اللقب</span>
-           <button class="btn small ghost" data-go="play" data-chapter="${t.chapter_id}">${t.my_correct ? "يلا نكمل حل" : "ابدأ حل"}</button></div>`}</div>`).join("");
+           <button class="btn small ghost" ${state.me.chapters.some((c) => c.id === t.chapter_id && c.locked) ? `data-action="shutChapter" data-v="${t.chapter_id}"` : `data-go="play" data-chapter="${t.chapter_id}"`}>${t.my_correct ? "يلا نكمل حل" : "ابدأ حل"}</button></div>`}</div>`).join("");
   } else {
     const h = await api("/api/board/hall");
     const list = (title, rows, label) => `<div class="card"><h3>${title}</h3>${rows.length ? rows.map((r) =>
@@ -1488,6 +1490,10 @@ const ACTIONS = {
       if (earned) cheerRank(earned);
     }).catch(fail);
   },
+  shutChapter: (el) => {
+    const c = state.me.chapters.find((x) => x.id === Number(el.dataset.v)), say = SHUT_SAY + (c && c.opens ? ` الباب هيفتح ${c.opens}.` : "");
+    if (![...$("#toasts").children].some((t) => t.textContent === say)) toast(say, "gold");   // many taps, one message
+  },
   // One chapter at a time: picking another one drops the first and its topics.
   pickChapter: (el) => { const id = Number(el.dataset.v); state.chapterId = state.chapterId === id ? 0 : id; state.topics.clear(); drawPlayPicks();
     if (!state.chapterId && state.startOpen) { state.startOpen = false; drawStart(); } },
@@ -1525,7 +1531,7 @@ const ACTIONS = {
   resumePause: () => {
     const saved = loadPause();
     if (!saved) return viewPlay().catch(fail);
-    if (saved.source !== "mistakes" && state.me.chapters.some((c) => c.id === saved.chapterId && c.locked)) return toast("الباب ده مقفول دلوقتي. هتكمّل منه لما المدرس يفتحه.", "bad");
+    if (state.me.chapters.some((c) => c.id === saved.chapterId && c.locked)) return toast(SHUT_SAY, "gold");
     store.removeItem(pauseKey());
     if (saved.source !== "mistakes") { state.chapterId = saved.chapterId; state.topics = new Set(saved.topics.map(([c, l]) => topicKey(c, l))); }
     startPlay(saved.source, saved, Boolean(saved.timed));

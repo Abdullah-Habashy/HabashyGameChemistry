@@ -406,8 +406,8 @@ body { padding-bottom: 0; }
 .q-card .q-banner::before { inset: 0; filter: none; background: linear-gradient(90deg, color-mix(in srgb, var(--ch) 26%, #0b1026), #0b1026 75%); }
 /* A tapped answer lights up at once, and the next button shows it was pressed, while the server is still answering. */
 .next-bar .next.going { opacity: .55; }
-/* A closed chapter: faded, grey, with a lock; it does not answer a tap. */
-.pick.photo.shut { opacity: .45; filter: grayscale(1); cursor: default; }
+/* A closed chapter: faded, grey, with a lock; a tap only says it is not ready yet. */
+.pick.ch.shut { opacity: .45; filter: grayscale(1); } .chap.shut { cursor: pointer; }
 .pick.photo .shut { position: absolute; top: 8px; inset-inline-end: 8px; display: flex; align-items: center; gap: 4px; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: rgba(4,7,20,.8); border-radius: 99px; padding: 2px 9px; }
 .pick.photo .shut .ic, .shut-chip .ic { color: inherit; margin: 0; width: 14px; height: 14px; }
 .shut-chip { display: inline-flex; align-items: center; gap: 4px; }

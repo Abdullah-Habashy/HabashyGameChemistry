@@ -454,6 +454,15 @@ def test_closed_chapter_serves_no_new_questions(conn):
     assert {game.next_question(conn, uid, None, "new", [])["chapter_id"] for _ in range(30)} == {1}
     conn.execute("UPDATE chapters SET locked=0 WHERE id=2")
     assert game.next_question(conn, uid, 2, "new", [])["chapter_id"] == 2
+    # Old mistakes of a closed chapter wait too: kept, but neither listed, counted nor served until it opens.
+    q = questions(conn, 2)[0]
+    game.answer(conn, uid, q["id"], wrong_choice(q))
+    seen = lambda: (len(game.notebook(conn, uid)), game.next_question(conn, uid, None, "mistakes", []) is not None,  # noqa: E731
+                    boards.profile(conn, conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())["mistakes"])
+    assert seen() == (1, True, 1)
+    conn.execute("UPDATE chapters SET locked=1 WHERE id=2")
+    assert seen() == (0, False, 0)
+    assert all(x["chapter_id"] == 1 for x in game.start_exam(conn, uid, None, 30)["questions"])
 
 
 

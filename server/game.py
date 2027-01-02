@@ -65,10 +65,11 @@ def _chapter_names(conn: sqlite3.Connection) -> dict[int, str]:
 
 
 MAX_TOPICS = 100
+SHUT_SAY = "لسه المحطة بتملأ بنزين ⛽"  # the same words as SHUT_SAY in web/app.js
 
 
 def locked_chapters(conn: sqlite3.Connection) -> set[int]:
-    """Chapters the teacher has closed: their questions stay in the bank, but no new ones are served."""
+    """Chapters the teacher has closed: shown to the student, but none of their questions are served, old mistakes included."""
     return {r["id"] for r in conn.execute("SELECT id FROM chapters WHERE locked = 1")}
 
 
@@ -155,12 +156,12 @@ def next_question(conn, user_id: int, chapter_id: int | None, source: str, exclu
         sql = (
             "SELECT q.* FROM user_question uq JOIN questions q ON q.id = uq.question_id "
             "WHERE uq.user_id = ? AND uq.in_notebook = 1 AND q.active = 1"
+            " AND q.chapter_id NOT IN (SELECT id FROM chapters WHERE locked = 1)"
             f"{chapter_sql}{exclude_sql} ORDER BY RANDOM() LIMIT 1"
         )
     else:
         if chapter_id and chapter_id in locked_chapters(conn):
-            name = _chapter_names(conn).get(chapter_id, "")
-            raise GameError(f"«{name}» مقفول دلوقتي. اختار باب مفتوح، والمدرس هيفتح الباب ده في وقته.")
+            raise GameError(SHUT_SAY)
         camp_sql, camp_params = _camp_filter(conn, user_id, chapter_id, topics)
         scope_params = scope_params + camp_params
         sql = (
@@ -473,7 +474,8 @@ def start_exam(conn, user_id: int, chapter_id: int | None, size: int, now: int |
     # New questions first, then ones already answered, so a small bank still fills an exam.
     rows = conn.execute(
         "SELECT q.* FROM questions q LEFT JOIN user_question uq ON uq.question_id = q.id AND uq.user_id = ? "
-        f"WHERE q.active = 1{chapter_sql} ORDER BY (uq.question_id IS NOT NULL), RANDOM() LIMIT ?",
+        "WHERE q.active = 1 AND q.chapter_id NOT IN (SELECT id FROM chapters WHERE locked = 1)"
+        f"{chapter_sql} ORDER BY (uq.question_id IS NOT NULL), RANDOM() LIMIT ?",
         params,
     ).fetchall()
     if not rows:
@@ -556,7 +558,7 @@ def notebook(conn, user_id: int, chapter_id: int | None = None) -> list[dict]:
     rows = conn.execute(
         "SELECT q.id, q.text, q.lesson, q.chapter_id, c.name AS chapter, uq.nb_correct_days, uq.last_wrong_day "
         "FROM user_question uq JOIN questions q ON q.id = uq.question_id JOIN chapters c ON c.id = q.chapter_id "
-        f"WHERE uq.user_id = ? AND uq.in_notebook = 1 AND q.active = 1{chapter_sql} "
+        f"WHERE uq.user_id = ? AND uq.in_notebook = 1 AND q.active = 1 AND c.locked = 0{chapter_sql} "
         "ORDER BY uq.last_wrong_day DESC, q.id LIMIT 1000",
         params,
     ).fetchall()
